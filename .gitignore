@@ -1,0 +1,19 @@
+# Data: downloaded or rebuilt locally, too large for git
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+listas/
+dashboard.html
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

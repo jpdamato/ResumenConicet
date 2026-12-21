@@ -1,0 +1,6 @@
+requests
+tqdm
+# Optional: faster start-up of the server
+orjson
+# Optional: to load Excel lists (Scopus, Web of Science) in index_lists.py
+openpyxl
