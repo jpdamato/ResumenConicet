@@ -246,7 +246,8 @@ a:hover { text-decoration-color: var(--text-primary); }
 <body>
 <div class="viz-root"><main>
   <div class="head-row"><h1>CONICET Digital: área, tipo y alcance</h1>
-    <a class="live-only" href="revistas">Revistas e indexación →</a></div>
+    <a class="live-only" href="revistas">Revistas e indexación →</a>
+    <div class="live-only note" id="session" style="margin-top:4px"></div></div>
   <p class="sub" id="meta"></p>
 
   <div class="filters">
@@ -788,6 +789,15 @@ else {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 let resizeTimer; addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => years.length && render(), 150); });
+
+// ------------------------------------------------------------ session (who may edit)
+fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
+  const el = document.getElementById("session"); if (!el) return;
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="logout">Salir</a>`
+    : s.login ? `<a href="login?next=${next}">Ingresar para editar</a>`
+    : s.can_edit ? "" : "Solo lectura";
+}).catch(() => {});
 </script>
 </body>
 </html>

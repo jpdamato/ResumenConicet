@@ -1,0 +1,9 @@
+*.db
+*.db-wal
+*.db-shm
+*.tar.gz
+listas/
+dashboard.html
+__pycache__/
+.git/
+.vscode/

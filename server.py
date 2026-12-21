@@ -8,6 +8,13 @@ dump_database.py keeps adding to it. Only the standard library is needed.
     python server.py --port 8080 --db otra.db
     python server.py --host 0.0.0.0           # reachable from other machines on the network
 
+Editing (and, with SITIO_PRIVADO=1, reading) needs a user from EDITORES (see auth.py):
+    EDITORES="ana:clave larga" python server.py --host 0.0.0.0
+Without EDITORES, anyone may edit only when the server listens on this machine alone
+(127.0.0.1); reachable from elsewhere, it is read-only.
+    /login, /logout      start or end an editing session
+    /api/session         {user, can_edit, mode}
+
 Endpoints (the list ones take the page's filters: from, to, types, area):
     /                    the dashboard
     /api/cube            counts by year, area, discipline, type, scope and collaboration
@@ -79,7 +86,7 @@ import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from dashboard import MAJOR_AREAS, aggregate, discipline, discipline_rank, parse_item, render_page
 from catalog_page import CATALOG_PAGE
@@ -91,6 +98,7 @@ except ImportError:
 from journals import (CATEGORIES, UNVERIFIED, WEB_SOURCES, Catalog, CatalogError, Journals, category,
                       item_journal, normalize_issn, title_key_words)
 import bicyt
+from auth import COOKIE, SESSION_HOURS, Auth
 from texts import Texts, item_texts, term_query
 from people import PeopleIndex, is_unit, item_people, search_tokens
 
@@ -967,14 +975,67 @@ class Store:
                 row["first_year"], row["last_year"]]
 
 
-def make_handler(store, page, catalog_page):
+def make_handler(store, page, catalog_page, auth=None):
+    auth = auth or Auth(open_editing=True)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "conicet-dashboard/1.0"
+
+        def current_user(self):
+            return auth.user(self.headers.get("Cookie"))
+
+        def redirect(self, location, cookie=None):
+            self.send_response(303)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
+            self.end_headers()
+
+        def cookie(self, value, max_age):
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else ""
+            return f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+
+        def login(self, params):
+            target = params.get("next", ["/revistas"])[0]
+            if not target.startswith("/") or target.startswith("//"):
+                target = "/revistas"            # only pages of this site
+            if not auth.users:
+                return self.send("No hay usuarios configurados (variable EDITORES).".encode(),
+                                 "text/plain; charset=utf-8", status=404)
+            user = auth.check_basic(self.headers.get("Authorization"))
+            if not user:
+                body = "Usuario o contraseña incorrectos.".encode()
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="Auditoria CONICET", charset="UTF-8"')
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            sys.stderr.write(f"{self.log_date_time_string()}  login {user}\n")
+            self.redirect(target, self.cookie(auth.start(user), SESSION_HOURS * 3600))
 
         def do_GET(self):
             url = urlsplit(self.path)
             params = parse_qs(url.query)
             text = lambda name: params.get(name, [""])[0].strip()
+            if url.path == "/login":
+                return self.login(params)
+            if url.path == "/logout":
+                auth.end(auth.token(self.headers.get("Cookie")))
+                return self.redirect("/", self.cookie("", 0))
+            if url.path == "/api/health":          # also for the host's health check
+                return self.send_json(store.health())
+            user = self.current_user()
+            if url.path == "/api/session":
+                return self.send_json({"user": user, "can_edit": auth.can_edit(user), "mode": auth.mode,
+                                       "login": bool(auth.users), "private": auth.private})
+            if auth.private and not user:
+                if url.path.startswith("/api/"):
+                    return self.send_json({"error": "Ingresá con tu usuario."}, status=401)
+                return self.redirect("/login?next=" + quote(self.path, safe=""))
             try:
                 if url.path == "/":
                     return self.send(page, "text/html; charset=utf-8")
@@ -1058,6 +1119,11 @@ def make_handler(store, page, catalog_page):
             try:
                 if not url.path.startswith("/api/catalog/"):
                     return self.send(b"Not found", "text/plain", status=404)
+                user = self.current_user()
+                if not auth.can_edit(user):
+                    message = ("Ingresá con tu usuario para editar («Ingresar», arriba a la derecha)."
+                               if auth.users else "Este sitio es de solo lectura.")
+                    return self.send_json({"error": message}, status=401 if auth.users else 403)
                 if not self.headers.get("Content-Type", "").startswith("application/json"):
                     return self.send_json({"error": "send JSON"}, status=415)
                 length = int(self.headers.get("Content-Length") or 0)
@@ -1071,7 +1137,12 @@ def make_handler(store, page, catalog_page):
                 if not isinstance(data, dict):
                     raise BadRequest("send a JSON object")
                 store.refresh()
-                self.send_json(store.catalog_write(url.path[len("/api/catalog/"):], data))
+                action = url.path[len("/api/catalog/"):]
+                result = store.catalog_write(action, data)
+                if user:
+                    sys.stderr.write(f"{self.log_date_time_string()}  {user}: {action} "
+                                     f"{data.get('key') or data.get('uuid') or data.get('id') or ''}\n")
+                self.send_json(result)
             except (BadRequest, CatalogError) as exc:
                 self.send_json({"error": str(exc)}, status=400)
             except (sqlite3.Error, FileNotFoundError) as exc:
@@ -1152,8 +1223,12 @@ def main():
           f"{time.monotonic() - started:.1f}s.", flush=True)
 
     page = render_page().encode()
+    local = args.host in ("127.0.0.1", "localhost", "::1")
+    auth = Auth.from_environment(local)
+    print(f"Editing: {auth.mode}" + (f" ({', '.join(auth.users)})" if auth.users else "")
+          + ("; the whole site needs a user" if auth.private else ""), flush=True)
     server = ThreadingHTTPServer((args.host, args.port),
-                                 make_handler(store, page, CATALOG_PAGE.encode()))
+                                 make_handler(store, page, CATALOG_PAGE.encode(), auth))
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
     print(f"Dashboard at http://{shown}:{args.port}  (Ctrl+C to stop)", flush=True)
     try:

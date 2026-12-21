@@ -110,7 +110,7 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
       <h1>Revistas e indexación</h1>
       <p class="sub">Artículos según la categoría de la revista donde se publicaron. La categoría de una revista es la del mejor índice en que está: según tu verificación o, si no la verificaste, según las listas públicas de los índices (DOAJ, MEDLINE, SciELO…).</p>
     </div>
-    <a href="./">← Volver al dashboard</a>
+    <div style="text-align:right"><a href="./">← Volver al dashboard</a><div class="note" id="session" style="margin:4px 0 0"></div></div>
   </div>
 
   <div class="filters">
@@ -749,6 +749,15 @@ function reloadAll() {
   if (state.tab === "terms") { loadTerms(); loadFlagged(); }
 }
 start().catch(error => $("tiles").innerHTML = `<p class="note">No se pudo cargar (${esc(error.message)}).</p>`);
+
+// ------------------------------------------------------------ session (who may edit)
+fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
+  const el = document.getElementById("session"); if (!el) return;
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="logout">Salir</a>`
+    : s.login ? `<a href="login?next=${next}">Ingresar para editar</a>`
+    : s.can_edit ? "" : "Solo lectura";
+}).catch(() => {});
 </script>
 </body>
 </html>

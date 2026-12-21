@@ -17,3 +17,6 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Deployment data package (datos.py empaquetar)
+*.tar.gz
