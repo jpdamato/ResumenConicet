@@ -423,7 +423,7 @@ function drawJournals() {
   for (const r of L.rows) {
     const meta = [r.issns.length ? "ISSN " + r.issns.join(", ") : "", r.country, r.publisher].filter(Boolean).join(" · ");
     h += `<tr class="pick${L.open === r.key ? " selected" : ""}" data-key="${esc(r.key)}"><td>${esc(r.title)}${r.web ? ` <a class="sub2" href="${esc(r.web)}" target="_blank" rel="noopener" title="Página web de la revista">web ↗</a>` : ""}<div class="sub2">${esc(meta)}</div></td>`
-      + `<td class="num">${fmt(r.articles)}</td><td><span class="${catClass(r.category)}">${esc(r.category)}</span></td>`
+      + `<td class="num">${fmt(r.articles)}</td><td><span class="${catClass(r.category)}">${esc(r.category)}</span>${r.no_review ? `<div class="sub2">Sin revisión por pares</div>` : ""}</td>`
       + `<td>${r.origin === "manual" ? r.indexes.map(i => `<span class="tag">${esc(i)}</span>`).join("") || `<span class="sub2">ninguno</span>` : listedTags(r) || `<span class="sub2">–</span>`}</td>`
       + `<td class="sub2">${esc(r.verified || (r.origin === "listas" ? "no (listas)" : "–"))}</td></tr>`;
     if (L.open === r.key) h += `<tr><td colspan="5" id="j-editor"><p class="note">Cargando…</p></td></tr>`;
@@ -462,10 +462,13 @@ async function openJournal(key) {
       <button class="button small" data-je="web">Guardar web</button></div>
     <h3>Buscar la revista en</h3><div class="links">${searchLinks.join("")}</div>
     <h3>Está indexada en</h3>${listedNote}${groups}
+    <label class="check" style="display:block;margin:4px 0 8px"><input type="checkbox" id="je-noreview" ${d.no_review ? "checked" : ""}>
+      No sigue revisión por pares (queda <b>Nula</b> aunque esté en algún índice)</label>
     <textarea id="je-notes" placeholder="Notas (cuartil, fecha de consulta, observaciones)">${esc(d.notes || "")}</textarea>
     <div class="row" style="margin-top:8px">
       <button class="button primary" data-je="next">Guardar y siguiente</button>
       <button class="button" data-je="save">Guardar</button>
+      <button class="button" data-je="nula" title="Sin indexación y sin revisión por pares; pasa a la siguiente">Marcar como Nula y siguiente</button>
       ${d.verified ? `<button class="button" data-je="clear">Marcar como sin verificar</button>` : ""}
       <span class="msg" id="je-msg"></span></div>
     <div class="sub2">Sin ningún índice marcado, al guardar queda como verificada y en categoría Nula.</div>
@@ -476,7 +479,8 @@ async function openJournal(key) {
 $("j-list").addEventListener("click", async e => {
   const action = e.target.closest("[data-je]"); if (!action) return;
   const editor = action.closest(".editor"), key = editor.dataset.key, kind = action.dataset.je;
-  const ids = [...editor.querySelectorAll("input[type=checkbox]:checked")].map(c => +c.value);
+  const ids = kind === "nula" ? [] : [...editor.querySelectorAll(".index-group input[type=checkbox]:checked")].map(c => +c.value);
+  const noReview = kind === "nula" || $("je-noreview").checked;
   if (kind === "web") {
     try {
       await api("api/catalog/journal/web", null, {key, url: $("je-web").value});
@@ -486,12 +490,12 @@ $("j-list").addEventListener("click", async e => {
   }
   try {
     if (kind === "clear") await api("api/catalog/journal/clear", null, {key});
-    else await api("api/catalog/journal", null, {key, indices: ids, notas: $("je-notes").value});
+    else await api("api/catalog/journal", null, {key, indices: ids, notas: $("je-notes").value, sin_revision: noReview});
     const L = state.journals, index = L.rows.findIndex(r => r.key === key);
-    const next = kind === "next" ? L.rows[index + 1]?.key : key;
+    const next = kind === "next" || kind === "nula" ? L.rows[index + 1]?.key : key;
     await refreshAfterChange("journals");
     // In a filtered list (e.g. "Sin verificar") the saved journal may leave it: open what now follows.
-    L.open = kind === "next" ? (L.rows.some(r => r.key === next) ? next : L.rows[index]?.key || null) : (L.rows.some(r => r.key === key) ? key : null);
+    L.open = kind === "next" || kind === "nula" ? (L.rows.some(r => r.key === next) ? next : L.rows[index]?.key || null) : (L.rows.some(r => r.key === key) ? key : null);
     drawJournals();
     if (L.open) document.querySelector(`tr.pick[data-key="${CSS.escape(L.open)}"]`)?.scrollIntoView({block: "nearest"});
   } catch (error) { $("je-msg").className = "msg error"; $("je-msg").textContent = error.message; }

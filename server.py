@@ -37,7 +37,8 @@ Changes to catalogo.db are POSTed as JSON to /api/catalog/<action> and all go th
 Store.catalog_write (the place to check who may make them):
     index           {id?, nombre, categoria, url, notas}    add or change an index
     index/delete    {id}
-    journal         {key, indices: [ids], notas}            journal checked: in these indexes
+    journal         {key, indices: [ids], notas, sin_revision}  journal checked: in these indexes;
+                                                            sin_revision: no peer review, so Nula
     journal/clear   {key}                                   back to "Sin verificar"
     article         {uuid, issn, notas}                     ISSN typed by hand ("" = no journal)
     article/clear   {uuid}
@@ -538,7 +539,8 @@ class Store:
     def journal_category(self, key):
         curation, levels, _ = self.curation()
         entry = curation.get(key)
-        return category(entry["indices"], entry["verified"], levels, entry["listed"]) if entry else UNVERIFIED
+        return (category(entry["indices"], entry["verified"], levels, entry["listed"], entry["no_review"])
+                if entry else UNVERIFIED)
 
     # -- abstracts, and terms that do not belong in a scientific text
 
@@ -738,7 +740,8 @@ class Store:
                 **self.index_labels(key),
                 "web": next(iter(self.webs().get(key, {}).values()), None),
                 "webs": [[WEB_SOURCES.get(k, k), url] for k, url in self.webs().get(key, {}).items()],
-                "verified": entry.get("verified"), "notes": entry.get("notes")}
+                "verified": entry.get("verified"), "notes": entry.get("notes"),
+                "no_review": entry.get("no_review", False)}
 
     def catalog_journal(self, key, filters):
         with self.lock:
@@ -873,7 +876,8 @@ class Store:
                     ids = data.get("indices") or []
                     if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
                         raise CatalogError("indices debe ser una lista de números.")
-                    self.catalog.set_journal(key, journals.aliases(key), ids, data.get("notas"))
+                    self.catalog.set_journal(key, journals.aliases(key), ids, data.get("notas"),
+                                             bool(data.get("sin_revision")))
                 else:
                     self.catalog.clear_journal(journals.aliases(key))
             elif action in ("article", "article/clear"):
@@ -919,12 +923,13 @@ class Store:
             else:
                 writer.writerow(["clave", "revista", "issn", "editorial", "pais", "articulos",
                                  "categoria", "origen", "indices_verificados", "indices_listas",
-                                 "verificada_en", "notas", "web"])
+                                 "verificada_en", "notas", "web", "sin_revision_por_pares"])
                 for row in self.catalog_journals(filters, wanted, query, 0, 10 ** 9)["rows"]:
                     writer.writerow([row["key"], row["title"], ", ".join(row["issns"]), row["publisher"],
                                      row["country"], row["articles"], row["category"], row["origin"],
                                      "; ".join(row["indexes"]), self.listed_text(row),
-                                     row["verified"], row["notes"], row["web"]])
+                                     row["verified"], row["notes"], row["web"],
+                                     "sí" if row["no_review"] else ""])
         return out.getvalue().encode("utf-8-sig")
 
     @staticmethod

@@ -108,7 +108,8 @@ CREATE TABLE IF NOT EXISTS revistas_indices (
 CREATE TABLE IF NOT EXISTS revistas_verificacion (
     revista TEXT PRIMARY KEY,
     verificada_en TEXT NOT NULL,
-    notas TEXT
+    notas TEXT,
+    sin_revision INTEGER NOT NULL DEFAULT 0   -- 1: no peer review, so Nula whatever its indexes
 );
 CREATE TABLE IF NOT EXISTS articulos_manual (   -- ISSN typed by hand for one article
     uuid TEXT PRIMARY KEY,
@@ -169,7 +170,8 @@ CREATE INDEX IF NOT EXISTS articulos_revista_clave ON articulos_revista(clave);
 DROP VIEW IF EXISTS revistas_categoria;
 CREATE VIEW revistas_categoria AS
 WITH verificadas AS (    -- checked by hand: only that check counts
-    SELECT DISTINCT a.clave FROM revistas_verificacion v JOIN revistas_alias a ON a.alias = v.revista
+    SELECT a.clave, MAX(v.sin_revision) AS sin_revision
+    FROM revistas_verificacion v JOIN revistas_alias a ON a.alias = v.revista GROUP BY a.clave
 ),
 manuales AS (
     SELECT a.clave, ri.indice_id FROM revistas_indices ri JOIN revistas_alias a ON a.alias = ri.revista
@@ -193,7 +195,9 @@ SELECT r.*, asignados.indices,
                  ELSE 3 END LIMIT 1) AS web,
        CASE WHEN verificadas.clave IS NOT NULL THEN 'manual'
             WHEN asignados.clave IS NOT NULL THEN 'listas' END AS origen,
-       CASE WHEN asignados.nivel IS NOT NULL
+       verificadas.sin_revision,
+       CASE WHEN verificadas.sin_revision THEN 'Nula'
+            WHEN asignados.nivel IS NOT NULL
                  THEN CASE asignados.nivel WHEN 3 THEN 'Alta' WHEN 2 THEN 'Media'
                                            WHEN 1 THEN 'Baja' ELSE 'Nula' END
             WHEN verificadas.clave IS NOT NULL THEN 'Nula'
@@ -337,11 +341,14 @@ def title_key_words(text):
     return set(re.findall(r"[a-z0-9]+", text))
 
 
-def category(index_ids, verified, index_categories, listed=()):
+def category(index_ids, verified, index_categories, listed=(), no_review=False):
     """
     A journal's category: its best index. If it was checked by hand only that check
-    counts (Nula when in none); otherwise the indexes whose public lists include it.
+    counts (Nula when in none, or when it does not follow peer review); otherwise the
+    indexes whose public lists include it.
     """
+    if verified and no_review:
+        return "Nula"
     chosen = index_ids if verified else listed
     levels = [LEVEL[index_categories[i]] for i in chosen if i in index_categories]
     if levels:
@@ -359,6 +366,9 @@ class Catalog:
     def __init__(self, path):
         self.path = path
         with self.transaction() as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(revistas_verificacion)")}
+            if columns and "sin_revision" not in columns:      # catalogue from an older version
+                db.execute("ALTER TABLE revistas_verificacion ADD COLUMN sin_revision INTEGER NOT NULL DEFAULT 0")
             db.executescript(SCHEMA)
             if not db.execute("SELECT 1 FROM indices LIMIT 1").fetchone():
                 db.executemany("INSERT INTO indices (nombre, categoria, url) VALUES (?, ?, ?)",
@@ -460,12 +470,13 @@ class Catalog:
     def curation(self, alias):
         """key -> {"indices": set of index ids, "verified": date, "notes": text}."""
         result = collections.defaultdict(lambda: {"indices": set(), "verified": None, "notes": None,
-                                                  "listed": {}})
+                                                  "listed": {}, "no_review": False})
         with self.transaction() as db:
-            for row in db.execute("SELECT revista, verificada_en, notas FROM revistas_verificacion"):
+            for row in db.execute("SELECT revista, verificada_en, notas, sin_revision FROM revistas_verificacion"):
                 key = alias.get(row["revista"])
                 if key:
                     entry = result[key]
+                    entry["no_review"] = entry["no_review"] or bool(row["sin_revision"])
                     entry["verified"] = max(entry["verified"] or "", row["verificada_en"])
                     entry["notes"] = entry["notes"] or row["notas"]
             for row in db.execute("SELECT revista, indice_id FROM revistas_indices"):
@@ -651,16 +662,18 @@ class Catalog:
             db.execute("DELETE FROM terminos_revision WHERE uuid = ?", (uuid,))
         self._changed()
 
-    def set_journal(self, key, aliases, index_ids, notes):
-        """Record a check of one journal: these indexes (none: not indexed)."""
+    def set_journal(self, key, aliases, index_ids, notes, no_review=False):
+        """Record a check of one journal: these indexes (none: not indexed); no_review: it
+        does not follow peer review, so it is Nula even if some index lists it."""
         with self.transaction() as db:
             known = {row[0] for row in db.execute("SELECT id FROM indices")}
             unknown = set(index_ids) - known
             if unknown:
                 raise CatalogError("Hay índices que ya no existen; recargá la página.")
             self._forget(db, aliases)
-            db.execute("INSERT INTO revistas_verificacion VALUES (?, ?, ?)",
-                       (key, datetime.now().strftime("%Y-%m-%d %H:%M"), (notes or "").strip() or None))
+            db.execute("INSERT INTO revistas_verificacion VALUES (?, ?, ?, ?)",
+                       (key, datetime.now().strftime("%Y-%m-%d %H:%M"), (notes or "").strip() or None,
+                        1 if no_review else 0))
             db.executemany("INSERT INTO revistas_indices VALUES (?, ?)",
                            [(key, i) for i in sorted(set(index_ids))])
         self._changed()
