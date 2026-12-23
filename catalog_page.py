@@ -754,7 +754,7 @@ start().catch(error => $("tiles").innerHTML = `<p class="note">No se pudo cargar
 fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
   const el = document.getElementById("session"); if (!el) return;
   const next = encodeURIComponent(location.pathname + location.search + location.hash);
-  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="logout">Salir</a>`
+  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="usuarios">${s.rol === "superadmin" ? "Usuarios" : "Mi cuenta"}</a> · <a href="logout">Salir</a>`
     : s.login ? `<a href="login?next=${next}">Ingresar para editar</a>`
     : s.can_edit ? "" : "Solo lectura";
 }).catch(() => {});

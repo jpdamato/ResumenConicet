@@ -6,4 +6,5 @@ exec python server.py \
     --db "$DATA_DIR/conicet.db" \
     --catalog "$DATA_DIR/catalogo.db" \
     --texts "$DATA_DIR/textos.db" \
+    --users "$DATA_DIR/usuarios.db" \
     --host 0.0.0.0 --port "${PORT:-8000}"

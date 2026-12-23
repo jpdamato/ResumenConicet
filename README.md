@@ -58,7 +58,8 @@ pip install -r requirements.txt
 | `catalog_page.py` | Página `/revistas` |
 | `texts.py` | Resúmenes y búsqueda de términos (`textos.db`) |
 | `bicyt.py` | Producción declarada en BICyT, para compararla con el repositorio |
-| `auth.py` | Usuarios que pueden editar y sesiones |
+| `auth.py` | Usuarios, contraseñas cifradas y sesiones (`python auth.py superadmin <usuario>`) |
+| `users_page.py` | Páginas `/login` y `/usuarios` |
 | `slim_database.py` | Copia reducida de `conicet.db` para desplegar |
 | `datos.py` | Empaqueta los datos y los descarga al volumen en el primer arranque |
 | `Dockerfile`, `docker-entrypoint.sh`, `railway.json` | Despliegue |
@@ -70,16 +71,32 @@ mano; conviene respaldarla aparte.
 ## Usuarios y edición
 
 La lectura es pública; para editar (índices, verificaciones, términos, ISSN, BICyT) hace falta
-un usuario. Se configuran con variables de entorno, nunca en el código:
+un usuario. Los usuarios se guardan en `usuarios.db` (aparte de `catalogo.db`, que se comparte),
+con las contraseñas cifradas (PBKDF2-SHA256), nunca en claro.
+
+- **Superadmin**: edita y gestiona usuarios en la página `/usuarios`: los crea, les restablece la
+  contraseña, los desactiva o los borra.
+- **Editor**: edita.
+
+Cada usuario nuevo recibe una contraseña temporal, que el superadmin ve una sola vez y le pasa por
+un canal privado. En su primer ingreso (`/login`) tiene que elegir su propia contraseña. Lo mismo
+pasa cuando el superadmin le restablece la contraseña. Cualquiera puede cambiar la suya en `/usuarios`.
+
+El primer superadmin se crea de una de estas dos formas:
+
+```
+python auth.py superadmin juan            # en tu máquina: pide la contraseña
+python auth.py hash                       # imprime el hash para la variable SUPERADMIN
+```
 
 | Variable | Ejemplo | Qué hace |
 |---|---|---|
-| `EDITORES` | `ana:una clave larga;juan:otra clave` | Usuarios que pueden editar (`usuario:clave`, separados por `;`) |
+| `SUPERADMIN` | `juan:pbkdf2_sha256$600000$...` | Crea ese superadmin si todavía no existe (con el hash, nunca la contraseña) |
 | `SITIO_PRIVADO` | `1` | Todo el sitio pide usuario, no solo la edición |
 
-Se ingresa con «Ingresar para editar», arriba a la derecha. Sin `EDITORES`, el servidor deja
-editar a cualquiera solo si escucha en `127.0.0.1` (uso local, como hasta ahora); si escucha en
-la red (`--host 0.0.0.0`), queda en solo lectura.
+Si no hay usuarios, el servidor deja editar a cualquiera solo si escucha en `127.0.0.1` (uso
+local). Si escucha en la red (`--host 0.0.0.0`), queda en solo lectura. Después de 8 intentos
+fallidos, un usuario (o una dirección) espera 15 minutos.
 
 ## Despliegue con Docker (Railway u otro)
 
@@ -98,7 +115,7 @@ La imagen no lleva datos: las bases viven en un volumen montado en `/data`.
 2. **Railway**: nuevo proyecto desde este repositorio de GitHub (usa el `Dockerfile` y
    `railway.json`), y en el servicio:
    - un **volumen** montado en `/data` (5 GB alcanzan: base reducida + `textos.db` + catálogo);
-   - variables `EDITORES` (y `SITIO_PRIVADO` si querés), y `DATOS_URL` con el enlace del paso 1;
+   - variables `SUPERADMIN` (y `SITIO_PRIVADO` si querés), y `DATOS_URL` con el enlace del paso 1;
    - memoria: el servidor usa ~1,5 GB.
 
    En el primer arranque descarga los datos al volumen, arma `textos.db` y recién entonces
@@ -110,7 +127,7 @@ La imagen no lleva datos: las bases viven en un volumen montado en `/data`.
    ```
    docker build -t resumen-conicet .
    docker run -d -p 8000:8000 -v datos-conicet:/data \
-       -e EDITORES="ana:una clave larga" -e DATOS_URL="https://..." resumen-conicet
+       -e SUPERADMIN='juan:pbkdf2_sha256$...' -e DATOS_URL="https://..." resumen-conicet
    ```
 
    Ponelo detrás de un proxy con HTTPS (Caddy, nginx) para que las claves no viajen en claro.
