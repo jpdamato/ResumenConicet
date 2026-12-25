@@ -60,6 +60,7 @@ pip install -r requirements.txt
 | `bicyt.py` | Producción declarada en BICyT, para compararla con el repositorio |
 | `auth.py` | Usuarios, contraseñas cifradas y sesiones (`python auth.py superadmin <usuario>`) |
 | `users_page.py` | Páginas `/login` y `/usuarios` |
+| `profiles.py` | Estrellas de investigación de cada autor CONICET |
 | `slim_database.py` | Copia reducida de `conicet.db` para desplegar |
 | `datos.py` | Empaqueta los datos y los descarga al volumen en el primer arranque |
 | `Dockerfile`, `docker-entrypoint.sh`, `railway.json` | Despliegue |
@@ -97,6 +98,21 @@ python auth.py hash                       # imprime el hash para la variable SUP
 Si no hay usuarios, el servidor deja editar a cualquiera solo si escucha en `127.0.0.1` (uso
 local). Si escucha en la red (`--host 0.0.0.0`), queda en solo lectura. Después de 8 intentos
 fallidos, un usuario (o una dirección) espera 15 minutos.
+
+## Perfil de investigación (estrellas)
+
+Visible solo con usuario ingresado, mientras se calibra. Cada autor con afiliación CONICET recibe
+de 1 a 5 estrellas (`profiles.py`, donde están todos los parámetros):
+
+1. Cuenta sus artículos en revistas extranjeras de los últimos 10 años, ponderados por la categoría
+   de la revista: Alta 1, Media 0,6, Baja 0,3, Nula 0, sin verificar 0,3.
+2. Divide por los años activos en esa ventana (mínimo 3).
+3. Lo compara por percentil con los autores de su disciplina; con menos de 30, con su gran área.
+4. Hasta el percentil 20: ★; 20–40: ★★; 40–60: ★★★; 60–80: ★★★★; más de 80: ★★★★★. Sin nada
+   que contar, siempre ★.
+
+Solo cuenta lo depositado en el repositorio, y un autor se reconoce por apellido e iniciales:
+quien deposita poco sale más bajo, y dos homónimos se suman.
 
 ## Despliegue con Docker (Railway u otro)
 

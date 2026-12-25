@@ -217,6 +217,13 @@ h2.big { font-size: 19px; margin-bottom: 2px; }
 .detail-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
 .detail-tiles .tile { padding: 12px; }
 .detail-tiles .value { font-size: 22px; }
+.stars { white-space: nowrap; letter-spacing: 1px; color: var(--text-primary); }
+.stars .off { color: var(--axis); }
+.research dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 10px; font-size: 13px; }
+.research dt { color: var(--text-secondary); }
+.research dd { margin: 0; }
+.private-tag { font-size: 11px; font-weight: 500; color: var(--text-secondary); border: 1px dashed var(--axis);
+  border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
 .detail-grid .wide { grid-column: 1 / -1; }
 @media (max-width: 820px) { .detail-grid { grid-template-columns: 1fr; } }
@@ -596,13 +603,16 @@ function drawList(kind) {
   const L = people[kind], isAuthor = kind === "authors";
   $(`${kind}-count`).textContent = `${fmt(L.total)} ${isAuthor ? "autores" : "grupos"}`;
   if (!L.rows.length) { $(`${kind}-list`).innerHTML = `<p class="note">Sin resultados con estos filtros.</p>`; return; }
+  const withStars = isAuthor && L.rows.some(r => "stars" in r);
   let h = `<table class="list"><thead><tr><th>${isAuthor ? "Autor" : "Grupo"}</th>${isAuthor ? "" : "<th>Autores</th>"}`
+    + (withStars ? `<th title="Perfil de investigación: visible solo con usuario">Investigación</th>` : "")
     + `<th>Ítems</th><th class="left">Áreas</th><th>En el exterior</th><th>Coautoría int.</th><th>Años</th></tr></thead><tbody>`;
   for (const r of L.rows) {
     const [title, sub] = isAuthor ? [r.name, unitFirst(r.affiliation)] : splitGroup(r.name);
     h += `<tr class="pick" tabindex="0" data-kind="${isAuthor ? "author" : "group"}" data-id="${esc(r.key)}">`
       + `<td class="who"><div class="name">${esc(title)}</div><div class="sub2" title="${esc(sub)}">${esc(sub)}</div></td>`
       + (isAuthor ? "" : `<td>${fmt(r.authors)}</td>`)
+      + (withStars ? `<td>${starsHtml(r.stars)}</td>` : "")
       + `<td>${fmt(r.items)}</td><td class="areas">${areaTags(r.areas)}</td>`
       + `<td>${pct(r.international, r.international + r.national)}</td><td>${pct(r.intl_collab, r.collab_known)}</td>`
       + `<td>${span(r)}</td></tr>`;
@@ -638,6 +648,30 @@ function pubLink(p) {
 const linkButton = (kind, id, label, n) =>
   `<button class="link" data-kind="${kind}" data-id="${esc(id)}">${esc(label)}${n ? `<small>${fmt(n)}</small>` : ""}</button>`;
 
+function starsHtml(n) {
+  if (!n) return `<span class="note" title="Sin calificar: sin afiliación CONICET o sin ítems en la ventana">—</span>`;
+  return `<span class="stars" role="img" aria-label="${n} de 5 estrellas" title="${n} de 5">${"★".repeat(n)}<span class="off">${"★".repeat(5 - n)}</span></span>`;
+}
+
+const PEER_KIND = {"disciplina": "su disciplina", "área": "su gran área", "todos": "todos los autores CONICET"};
+function researchHtml(r) {
+  const m = r.method;
+  const note = `<p class="note">Artículos en revistas extranjeras de ${m.window[0]} a ${m.window[1]}, ponderados por la categoría de la revista
+    (${Object.entries(m.weights).map(([k, w]) => `${esc(k)} ${String(w).replace(".", ",")}`).join(", ")}), por año activo
+    (mínimo ${m.min_years}), comparados por percentil con ${fmt(m.rated)} autores CONICET.
+    Solo cuenta lo depositado en el repositorio: si faltan trabajos (ver la comparación con BICyT), el perfil sale más bajo.</p>`;
+  const p = r.profile;
+  if (!p) return `<p>Sin calificar: no figura con afiliación CONICET o no tiene ítems entre ${m.window[0]} y ${m.window[1]}.</p>${note}`;
+  const cats = Object.entries(p.by_category).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${esc(c)} ${fmt(n)}`).join(" · ") || "ninguno";
+  const num = x => String(x).replace(".", ",");
+  return `<div class="research"><div style="font-size:22px">${starsHtml(p.stars)}</div>
+    <dl>
+      <dt>Percentil</dt><dd>${p.percentile} en ${esc(PEER_KIND[p.peer_kind])} (${esc(p.peer_name)}, ${fmt(p.peers)} autores)</dd>
+      <dt>Artículos internacionales</dt><dd>${fmt(p.international)} (${cats})</dd>
+      <dt>Puntaje ponderado</dt><dd>${num(p.score)} en ${p.years} año${p.years === 1 ? "" : "s"} activo${p.years === 1 ? "" : "s"}: ${num(p.rate)} por año (mediana del grupo: ${num(p.peer_median)})</dd>
+    </dl>${note}</div>`;
+}
+
 function drawDetail(kind, d) {
   const isAuthor = kind === "author";
   let title, intro = [];
@@ -659,6 +693,7 @@ function drawDetail(kind, d) {
     ["Coautoría internacional", pct(d.intl_collab, d.collab_known)],
     ["Años", span(d)],
   ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("")
+    + (d.research ? `<div class="tile" id="d-research-tile" style="cursor:pointer" title="Ver el detalle"><div class="label">Perfil de investigación</div><div class="value">${starsHtml(d.research.profile && d.research.profile.stars)}</div></div>` : "")
     + (isAuthor ? `<div class="tile" id="d-bicyt-tile" style="cursor:pointer" title="Ver la comparación con BICyT"><div class="label">Producción en BICyT</div><div class="value">…</div></div>` : "");
 
   let side;
@@ -685,6 +720,7 @@ function drawDetail(kind, d) {
       <div><h3>Por disciplina</h3><div id="d-disc"></div></div>
       <div class="wide"><h3>Por año</h3><div id="d-year"></div></div>
       ${side}
+      ${d.research ? `<div class="wide" id="d-research"><h3>Perfil de investigación<span class="private-tag">visible solo con usuario</span></h3>${researchHtml(d.research)}</div>` : ""}
       ${isAuthor ? `<div class="wide"><h3>Comparación con BICyT (producción declarada en SIGEVA)</h3><div id="d-bicyt"><p class="note">Cargando…</p></div></div>` : ""}
       <div class="wide"><h3>Publicaciones${d.publications.length < d.items ? ` (las ${d.publications.length} más recientes)` : ""}</h3>
         <table class="pubs"><thead><tr><th>Año</th><th>Título y revista o evento</th><th>Tipo</th><th>Área y disciplina</th><th>Alcance</th></tr></thead>
@@ -696,6 +732,7 @@ function drawDetail(kind, d) {
   if (isAuthor) {
     loadBicyt(d.key);
     $("d-bicyt-tile").onclick = () => $("d-bicyt").scrollIntoView({behavior: "smooth", block: "start"});
+    if (d.research) $("d-research-tile").onclick = () => $("d-research").scrollIntoView({behavior: "smooth", block: "start"});
   }
 }
 

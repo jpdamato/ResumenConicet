@@ -7,3 +7,4 @@ dashboard.html
 __pycache__/
 .git/
 .vscode/
+geo/

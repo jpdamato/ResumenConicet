@@ -105,6 +105,7 @@ from auth import COOKIE, SESSION_HOURS, Auth, AuthError
 from users_page import LOGIN_PAGE, USERS_PAGE
 from texts import Texts, item_texts, term_query
 from people import PeopleIndex, is_unit, item_people, search_tokens
+from profiles import ResearchProfiles
 
 JOURNAL_CATEGORIES = (*CATEGORIES, UNVERIFIED)
 EMPTY = "Vacía"                                  # article with no journal identified
@@ -362,23 +363,26 @@ class Store:
             return [key for _, key in ranking]
         return self.cached(("authors", filters, query, multi), compute)
 
-    def author_row(self, key, counted):
+    def author_row(self, key, counted, stars=False):
         uuids = self.people.author_items[key] & counted
         # The research unit used most, rather than a bare "CONICET" or regional office.
         names = [self.people.group_name(g)
                  for g, _ in self.people.affiliations(key, uuids).most_common()]
         main = next((n for n in names if is_unit(n)), names[0] if names else None)
-        return {"key": key, "name": self.people.display_name(key), "affiliation": main,
-                **self.summary(uuids)}
+        row = {"key": key, "name": self.people.display_name(key), "affiliation": main,
+               **self.summary(uuids)}
+        if stars:
+            row["stars"] = self.research().stars(key)
+        return row
 
-    def authors(self, filters, query, multi, offset, limit):
+    def authors(self, filters, query, multi, offset, limit, stars=False):
         with self.lock:
             ranking = self.author_ranking(filters, query, multi)
             _, counted = self.scopes_for_people(filters)
             return {"total": len(ranking), "offset": offset,
-                    "rows": [self.author_row(k, counted) for k in ranking[offset:offset + limit]]}
+                    "rows": [self.author_row(k, counted, stars) for k in ranking[offset:offset + limit]]}
 
-    def author(self, key, filters):
+    def author(self, key, filters, stars=False):
         with self.lock:
             every = self.people.author_items.get(key)
             if not every:
@@ -393,6 +397,9 @@ class Store:
                                  self.people.affiliations(key, uuids).most_common()],
                 "coauthors": [[k, self.people.display_name(k), n] for k, n in coauthors],
             }
+            if stars:
+                research = self.research()
+                result["research"] = {"profile": research.profile(key), "method": research.method()}
         result["publications"] = self.publications(uuids)
         return result
 
@@ -650,6 +657,18 @@ class Store:
 
     def articles(self, filters):
         return self.accepted(filters._replace(types=frozenset({"Artículo"})))
+
+    def research(self):
+        """Research stars of every CONICET author (profiles.py). Kept apart from self.cache,
+        which is emptied when it grows: building it takes seconds."""
+        state = (self.version, self.catalog.version, self.catalog.sources_version)
+        if getattr(self, "_research", (None,))[0] != state:
+            _, by_article = self.categories()
+            last = max((r[0] for r in self.items.values() if r[0]), default=0)
+            self._research = (state, ResearchProfiles(
+                self.items, self.people.by_item, by_article,
+                lambda others: discipline(others, self.rank), last))
+        return self._research[1]
 
     def catalog_summary(self, filters):
         with self.lock:
@@ -1080,13 +1099,15 @@ def make_handler(store, page, catalog_page, auth=None):
                 filters = Filters.parse(params)
                 offset = self.number(params, "offset", 0, 10 ** 9)
                 limit = self.number(params, "limit", 50, 500)
+                # Stars are only for signed-in users while they are being calibrated.
+                stars = auth.can_edit(user)
                 if url.path == "/api/authors":
                     self.send_json(store.authors(filters, text("q"), text("multi") == "1",
-                                                 offset, limit))
+                                                 offset, limit, stars))
                 elif url.path == "/api/author/bicyt":
                     self.send_json(store.author_bicyt(text("key")))
                 elif url.path == "/api/author":
-                    self.send_json(store.author(text("key"), filters), missing="author")
+                    self.send_json(store.author(text("key"), filters, stars), missing="author")
                 elif url.path == "/api/groups":
                     self.send_json(store.groups(filters, text("q"), text("units") != "0",
                                                 offset, limit))
@@ -1242,6 +1263,7 @@ def main():
         with store.lock:
             journals = len(store.journals().info)
             store.article_text()
+            store.research()
         gc.freeze()       # what is loaded stays: keep it out of every later collection
     except (sqlite3.Error, FileNotFoundError) as exc:
         print(f"Cannot read {args.db}: {exc}", file=sys.stderr)
