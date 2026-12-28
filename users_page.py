@@ -1,54 +1,22 @@
 """The /login page (with the first-time password) and /usuarios (own password; users, for the superadmin)."""
 
-STYLE = r"""
-<style>
-.viz-root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --critical: #dc3c3d; --good: #006c10;
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .viz-root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --good: #53c556;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-[hidden] { display: none !important; }
-.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
-main { max-width: 900px; margin: 0 auto; }
-main.narrow { max-width: 380px; margin-top: 8vh; }
-h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
-h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
-.sub, .note { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
-a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--axis); }
-.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
-label { display: block; font-size: 13px; color: var(--text-secondary); margin: 10px 0 4px; }
-input { font: inherit; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--axis); width: 100%;
-  background: var(--surface-1); color: var(--text-primary); }
-.inline { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+from site_style import SESSION_SCRIPT, STYLE as SHARED_STYLE, topbar
+
+STYLE = SHARED_STYLE + r"""<style>
+main { max-width: 980px; }
+main.narrow { max-width: 440px; padding-top: 9vh; }
+.card { margin-bottom: 20px; }
+label { display: block; font-size: 14px; font-weight: 500; color: var(--text-secondary); margin: 14px 0 5px; }
+input { width: 100%; }
+.inline { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .inline input { width: auto; flex: 1; min-width: 180px; }
-.button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); white-space: nowrap; }
-.button:hover { border-color: var(--text-secondary); }
-.button.primary { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-.button.small { font-size: 12px; padding: 2px 8px; }
-form .button.primary { margin-top: 14px; }
-.msg { font-size: 13px; margin-top: 10px; min-height: 1em; }
-.msg.error { color: var(--critical); }
-.msg.ok { color: var(--good); }
-table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { padding: 7px 8px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: middle; }
-th { color: var(--text-secondary); font-weight: 500; }
+form .button.primary { margin-top: 18px; padding: 9px 20px; }
+.narrow form .button.primary { width: 100%; }
+.msg { margin-top: 10px; min-height: 1em; }
+th, td { text-align: left; vertical-align: middle; }
 td.actions { white-space: nowrap; text-align: right; }
-.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 4px; background: var(--grid); }
-.tag.off { background: transparent; border: 1px dashed var(--axis); color: var(--text-secondary); }
-.secret { font-family: ui-monospace, Consolas, monospace; font-size: 15px; padding: 2px 6px;
-  background: var(--grid); border-radius: 4px; user-select: all; }
+.secret { font-family: ui-monospace, Consolas, monospace; font-size: 16px; padding: 2px 8px;
+  background: var(--surface-2); border-radius: 6px; user-select: all; }
 </style>
 """
 
@@ -73,7 +41,7 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
 """ + STYLE + r"""
 </head>
 <body>
-<div class="viz-root"><main class="narrow">
+<div class="viz-root">""" + topbar() + r"""<main class="narrow">
   <h1>Ingresar</h1>
   <p class="sub">Con tu usuario podés editar el catálogo de revistas.</p>
   <form class="card" id="f" autocomplete="on">
@@ -91,7 +59,7 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
     <button class="button primary" type="submit" id="go">Ingresar</button>
     <div class="msg" id="msg" role="status"></div>
   </form>
-  <p class="note"><a href="./">← Volver al dashboard</a></p>
+  <p class="note"><a href="./">← Volver al panel</a></p>
 </main></div>
 <script>
 """ + SCRIPT_COMMON + r"""
@@ -131,11 +99,8 @@ USERS_PAGE = r"""<!DOCTYPE html>
 """ + STYLE + r"""
 </head>
 <body>
-<div class="viz-root"><main>
-  <div class="top">
-    <div><h1 id="title">Mi cuenta</h1><p class="sub" id="who"></p></div>
-    <div><a href="revistas">Revistas</a> · <a href="./">Dashboard</a> · <a href="logout">Salir</a></div>
-  </div>
+<div class="viz-root">""" + topbar() + r"""<main>
+  <h1 id="title">Mi cuenta</h1><p class="sub" id="who"></p>
 
   <section class="card" id="admin" hidden>
     <h2>Usuarios</h2>
@@ -147,10 +112,10 @@ USERS_PAGE = r"""<!DOCTYPE html>
     </form>
     <div class="msg" id="new-msg" role="status"></div>
     <div id="secret" class="card" style="background:var(--page)" hidden></div>
-    <table style="margin-top:10px">
+    <div class="scroll-x"><table style="margin-top:10px">
       <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Creado</th><th>Último ingreso</th><th></th></tr></thead>
       <tbody id="list"></tbody>
-    </table>
+    </table></div>
     <div class="msg" id="list-msg" role="status"></div>
   </section>
 
@@ -234,7 +199,7 @@ fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
   $("who").textContent = `Ingresaste como ${s.user} (${s.rol === "superadmin" ? "superadministrador" : "editor"}).`;
   if (s.rol === "superadmin") { $("title").textContent = "Usuarios"; $("admin").hidden = false; load(); }
 });
-</script>
+""" + SESSION_SCRIPT + r"""</script>
 </body>
 </html>
 """

@@ -56,6 +56,7 @@ pip install -r requirements.txt
 | `journals.py` | Revistas, índices, verificación manual y categorías (`catalogo.db`) |
 | `index_lists.py` | Listas públicas de índices y páginas web de revistas |
 | `catalog_page.py` | Página `/revistas` |
+| `site_style.py` | Colores, tipografía, controles y barra de navegación comunes a todas las páginas |
 | `texts.py` | Resúmenes y búsqueda de términos (`textos.db`) |
 | `bicyt.py` | Producción declarada en BICyT, para compararla con el repositorio |
 | `auth.py` | Usuarios, contraseñas cifradas y sesiones (`python auth.py superadmin <usuario>`) |

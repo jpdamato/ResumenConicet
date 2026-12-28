@@ -14,6 +14,8 @@ import sqlite3
 import sys
 from datetime import datetime
 
+from site_style import SESSION_SCRIPT, STYLE, topbar
+
 # The six OECD (Frascati) major areas, as CONICET writes them in dc.subject.classification.
 MAJOR_AREAS = {
     "CIENCIAS NATURALES Y EXACTAS": "Ciencias naturales y exactas",
@@ -132,135 +134,74 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CONICET Digital: área, tipo y alcance</title>
-<style>
-.viz-root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-  --s-int: #257de0; --s-nac: #f47230; --s-none: #c2c2c2;
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .viz-root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --s-int: #338ced; --s-nac: #e76624; --s-none: #5a5a5a;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
-main { max-width: 1120px; margin: 0 auto; }
-h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
-h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
-.sub, .note { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
-.filters { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0;
-  padding: 12px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; }
-.filters label { color: var(--text-secondary); font-size: 13px; }
-select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--axis);
-  background: var(--surface-1); color: var(--text-primary); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--axis); background: transparent; color: var(--text-secondary); }
-.chip[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-.tile .label { color: var(--text-secondary); font-size: 13px; }
-.tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
-.tile .hint { color: var(--text-secondary); font-size: 12px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.grid .wide { grid-column: 1 / -1; }
-@media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin: 6px 0 10px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-svg { display: block; width: 100%; overflow: visible; }
-svg text { fill: var(--text-secondary); font-size: 12px; }
-svg .row-label { fill: var(--text-primary); }
-svg .hit { fill: transparent; cursor: default; }
+""" + STYLE + r"""<style>
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.grid .wide, .detail-grid .wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .grid, .detail-grid { grid-template-columns: 1fr !important; } }
 svg .row.clickable { cursor: pointer; }
 svg .row.clickable:hover .row-label, svg .row.selected .row-label { text-decoration: underline; }
-.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
-  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.15); display: none; max-width: 280px; }
-.tip b { font-weight: 600; }
-.tip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
-th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; }
+svg .row.selected .row-label { font-weight: 700; }
+th, td { text-align: right; }
+td { font-variant-numeric: tabular-nums; }
 th:first-child, td:first-child { text-align: left; }
-th { color: var(--text-secondary); font-weight: 500; }
-details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 8px; }
-.method { font-size: 13px; color: var(--text-secondary); }
+details.method summary { cursor: pointer; color: var(--accent); font-weight: 500; margin-top: 16px; }
+.method { font-size: 14px; color: var(--text-secondary); }
+.method p { max-width: 85ch; }
 .method b { color: var(--text-primary); font-weight: 600; }
-[hidden] { display: none !important; }
-.head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
-input[type="search"] { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--axis);
-  background: var(--surface-1); color: var(--text-primary); min-width: 280px; flex: 1; max-width: 420px; }
-.check { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-.button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; cursor: pointer; text-decoration: none;
-  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); }
-.button:hover { border-color: var(--text-secondary); }
-.more { margin-top: 10px; }
+.head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 table.list td, table.list th { vertical-align: top; }
 table.list td.who, table.list td.areas, table.list th.left { text-align: left; }
 table.list td:last-child { white-space: nowrap; }
 table.list tr.pick { cursor: pointer; }
-table.list tr.pick:hover td, table.list tr.pick:focus td { background: var(--grid); }
+table.list tr.pick:hover td, table.list tr.pick:focus td { background: var(--accent-soft); }
 table.list tr.pick:focus { outline: none; }
-.name { color: var(--text-primary); }
-.sub2 { color: var(--text-secondary); font-size: 12px; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag { display: inline-block; font-size: 12px; padding: 1px 7px; margin: 1px 4px 1px 0; border-radius: 4px;
-  background: var(--grid); color: var(--text-primary); white-space: nowrap; }
+.name { color: var(--text-primary); font-weight: 600; }
+.sub2 { max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .close { float: right; }
-h2.big { font-size: 19px; margin-bottom: 2px; }
-.detail-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
-.detail-tiles .tile { padding: 12px; }
-.detail-tiles .value { font-size: 22px; }
-.stars { white-space: nowrap; letter-spacing: 1px; color: var(--text-primary); }
+h2.big { font-size: 28px; letter-spacing: -.02em; }
+.detail-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 18px 0; }
+.detail-tiles .tile { padding: 14px 16px; background: var(--page); box-shadow: none; }
+.detail-tiles .tile[id]:hover { border-color: var(--accent); }
+.detail-tiles .value { font-size: 24px; }
+.stars { white-space: nowrap; letter-spacing: 1px; color: var(--accent); }
 .stars .off { color: var(--axis); }
-.research dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 10px; font-size: 13px; }
+.research dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 12px; font-size: 14px; }
 .research dt { color: var(--text-secondary); }
 .research dd { margin: 0; }
-.private-tag { font-size: 11px; font-weight: 500; color: var(--text-secondary); border: 1px dashed var(--axis);
-  border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; }
-.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
-.detail-grid .wide { grid-column: 1 / -1; }
-@media (max-width: 820px) { .detail-grid { grid-template-columns: 1fr; } }
-.detail-grid h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
-.links { display: flex; flex-wrap: wrap; gap: 6px; }
-.link { font: inherit; font-size: 13px; padding: 3px 9px; border-radius: 6px; cursor: pointer; text-align: left;
+.private-tag { font: 500 12px/1.5 "Segoe UI", system-ui, sans-serif; letter-spacing: 0; color: var(--text-secondary);
+  border: 1px dashed var(--axis); border-radius: 5px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 12px; }
+.detail-grid > * { min-width: 0; }
+.detail-grid h3 { margin: 0 0 10px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.link { font: inherit; font-size: 14px; padding: 4px 11px; border-radius: 8px; cursor: pointer; text-align: left;
   border: 1px solid var(--border); background: var(--page); color: var(--text-primary); }
-.link:hover { border-color: var(--text-secondary); }
+.link:hover { border-color: var(--accent); background: var(--accent-soft); }
 .link small { color: var(--text-secondary); margin-left: 4px; }
 ul.affs { margin: 0; padding: 0; list-style: none; }
-ul.affs li { margin-bottom: 6px; }
+ul.affs li { margin-bottom: 8px; }
 table.pubs td, table.pubs th { text-align: left; vertical-align: top; }
 table.pubs td:first-child { white-space: nowrap; }
-.bicyt-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 10px; }
-.bicyt-form input { flex: 1; min-width: 320px; max-width: 560px; font: inherit; padding: 5px 8px; border-radius: 6px;
+.bicyt-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0 12px; }
+.bicyt-form input { flex: 1 1 300px; min-width: 0; max-width: 560px; }
+.bicyt-form button, .bicyt-tabs button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 9px; cursor: pointer;
   border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); }
-.bicyt-form button, .bicyt-tabs button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); }
-.bicyt-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 6px; }
-.bicyt-tabs button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
-.status-ok { color: var(--text-primary); font-weight: 600; white-space: nowrap; }
-.status-missing { color: var(--s-nac, #f47230); font-weight: 600; white-space: nowrap; }
-a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--axis); }
-a:hover { text-decoration-color: var(--text-primary); }
+.bicyt-form button:hover, .bicyt-tabs button:hover { border-color: var(--accent); }
+.bicyt-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
+.bicyt-tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.status-ok { color: var(--good); font-weight: 600; white-space: nowrap; }
+.status-missing { color: var(--warn); font-weight: 600; white-space: nowrap; }
 </style>
 </head>
 <body>
-<div class="viz-root"><main>
-  <div class="head-row"><h1>CONICET Digital: área, tipo y alcance</h1>
-    <a class="live-only" href="revistas">Revistas e indexación →</a>
-    <div class="live-only note" id="session" style="margin-top:4px"></div></div>
+<div class="viz-root">""" + topbar("panel") + r"""<main>
+  <h1>CONICET Digital: área, tipo y alcance</h1>
   <p class="sub" id="meta"></p>
 
   <div class="filters">
     <label>Desde <select id="from"></select></label>
     <label>Hasta <select id="to"></select></label>
-    <span class="label" style="color:var(--text-secondary);font-size:13px">Tipo</span>
+    <span class="label">Tipo</span>
     <div class="chips" id="types"></div>
   </div>
 
@@ -296,7 +237,7 @@ a:hover { text-decoration-color: var(--text-primary); }
     <section class="card wide">
       <h2>Tabla: área × tipo</h2>
       <p class="note">Cantidad de ítems; entre paréntesis, % de alcance internacional.</p>
-      <div id="table"></div>
+      <div id="table" class="scroll-x"></div>
       <details class="method"><summary>Cómo se clasifica</summary>
         <p><b>Área:</b> la gran área OCDE de <code>dc.subject.classification</code>. Los ítems con más de una gran área cuentan como «Multidisciplinaria». La disciplina es el valor de segundo nivel de ese mismo campo.</p>
         <p><b>Tipo:</b> el valor <code>info:eu-repo</code> de <code>dc.type</code> (no la columna <code>type</code> de la base, que a veces guarda la versión).</p>
@@ -312,7 +253,7 @@ a:hover { text-decoration-color: var(--text-primary); }
       <div id="detail-body"></div>
     </section>
 
-    <section class="card wide live-only">
+    <section class="card wide live-only" id="autores">
       <div class="head-row"><h2>Autores</h2><span class="note" id="authors-count"></span></div>
       <p class="note">Respeta los años y tipos de arriba. Si elegís un área en el gráfico, se listan los autores con publicaciones en ella, pero sus números incluyen todas sus áreas. Clic en un autor para ver su ficha.</p>
       <div class="toolbar">
@@ -320,10 +261,10 @@ a:hover { text-decoration-color: var(--text-primary); }
         <label class="check"><input type="checkbox" id="authors-multi"> Solo autores en más de un área</label>
         <a class="button" id="authors-csv" href="#" download>Descargar CSV</a>
       </div>
-      <div id="authors-list"><p class="note">Cargando…</p></div>
+      <div id="authors-list" class="scroll-x"><p class="note">Cargando…</p></div>
     </section>
 
-    <section class="card wide live-only">
+    <section class="card wide live-only" id="grupos">
       <div class="head-row"><h2>Grupos de investigación</h2><span class="note" id="groups-count"></span></div>
       <p class="note">Afiliaciones de los autores. Clic en un grupo para ver sus autores y publicaciones.</p>
       <div class="toolbar">
@@ -331,7 +272,7 @@ a:hover { text-decoration-color: var(--text-primary); }
         <label class="check"><input type="checkbox" id="groups-units" checked> Solo unidades de investigación</label>
         <a class="button" id="groups-csv" href="#" download>Descargar CSV</a>
       </div>
-      <div id="groups-list"><p class="note">Cargando…</p></div>
+      <div id="groups-list" class="scroll-x"><p class="note">Cargando…</p></div>
     </section>
   </div>
 </main></div>
@@ -349,6 +290,7 @@ const $ = id => document.getElementById(id);
 let rows = [], years = [], typeOrder = [];
 const state = {from: null, to: null, types: new Set(), area: null};
 const knownTypes = new Set();
+let firstLoad = true;
 
 // Takes new data and keeps the reader's filters: a range that reached the latest
 // year keeps reaching it, and newly seen types start selected.
@@ -375,6 +317,17 @@ function load(data) {
     `${p.scope === "all" ? "todo" : p.scope}: ${fmt(Math.min(p.done, p.total))} de ${fmt(p.total)}`).join(", ");
   $("meta").textContent = meta;
   render();
+  if (firstLoad && !DATA && /^#(autores|grupos)$/.test(location.hash)) holdAt(location.hash.slice(1));
+  firstLoad = false;
+}
+
+// Goes to a section and stays there while the lists above it arrive, until the reader moves.
+function holdAt(id) {
+  const go = () => $(id).scrollIntoView({behavior: "instant", block: "start"});
+  const watch = new ResizeObserver(go), stop = () => watch.disconnect();
+  watch.observe(document.querySelector("main"));
+  for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) addEventListener(type, stop, {once: true, passive: true});
+  setTimeout(stop, 15000);
 }
 
 async function refresh() {
@@ -428,6 +381,7 @@ function tipFor(g, scope) {
 function hbars(el, groups, {labelW = 210, clickable = false, selected = null} = {}) {
   if (!groups.length) { el.innerHTML = `<p class="note">Sin ítems con estos filtros.</p>`; return; }
   const W = el.clientWidth || 500, rowH = 32, bar = 18, valueW = 64;
+  labelW = Math.min(labelW, Math.round(W * 0.48));      // on a phone, leave room for the bars
   const plotW = Math.max(60, W - labelW - valueW), max = Math.max(...groups.map(g => g.total));
   const x = v => v / max * plotW;
   let svg = `<svg viewBox="0 0 ${W} ${groups.length * rowH}" height="${groups.length * rowH}" role="img">`;
@@ -455,7 +409,7 @@ function path(x, y, w, h, roundEnd, fill, tipHtml) {
   const d = `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
   return `<path d="${d}" fill="${fill}" data-tip="${esc(tipHtml)}"></path>`;
 }
-function trunc(s, px) { const max = Math.floor(px / 6.6); return s.length > max ? s.slice(0, max - 1) + "…" : s; }
+function trunc(s, px) { const max = Math.floor(px / 6.5); return s.length > max ? s.slice(0, max - 1) + "…" : s; }
 
 // Columns per year, stacked by scope.
 function columns(el, groups) {
@@ -847,6 +801,7 @@ if (!DATA) {
   });
 } else {
   document.querySelectorAll(".live-only").forEach(el => el.hidden = true);
+  document.querySelector(".brand").removeAttribute("href");
 }
 if (DATA) load(DATA);
 else {
@@ -857,15 +812,7 @@ else {
 }
 let resizeTimer; addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => years.length && render(), 150); });
 
-// ------------------------------------------------------------ session (who may edit)
-fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
-  const el = document.getElementById("session"); if (!el) return;
-  const next = encodeURIComponent(location.pathname + location.search + location.hash);
-  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="usuarios">${s.rol === "superadmin" ? "Usuarios" : "Mi cuenta"}</a> · <a href="logout">Salir</a>`
-    : s.login ? `<a href="login?next=${next}">Ingresar para editar</a>`
-    : s.can_edit ? "" : "Solo lectura";
-}).catch(() => {});
-</script>
+""" + SESSION_SCRIPT + r"""</script>
 </body>
 </html>
 """

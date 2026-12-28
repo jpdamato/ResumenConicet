@@ -1,117 +1,48 @@
 """The /revistas page: articles by the category of their journal, journals to check, indexes."""
 
+from site_style import SESSION_SCRIPT, STYLE, topbar
+
 CATALOG_PAGE = r"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CONICET Digital: revistas e indexación</title>
-<style>
-.viz-root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-  --s-int: #257de0; --s-nac: #f47230; --s-none: #c2c2c2; --critical: #dc3c3d; --good: #006c10;
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .viz-root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --s-int: #338ced; --s-nac: #e76624; --s-none: #5a5a5a; --good: #53c556;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-[hidden] { display: none !important; }
-.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
-main { max-width: 1180px; margin: 0 auto; }
-h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
-h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
-h3 { font-size: 14px; margin: 14px 0 6px; font-weight: 600; }
-.sub, .note { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
-a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--axis); }
-a:hover { text-decoration-color: var(--text-primary); }
-.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.card, .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-.card { margin-bottom: 12px; }
-.filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 16px 0 12px; }
-.filters label, .check { color: var(--text-secondary); font-size: 13px; }
-select, input, textarea { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--axis);
-  background: var(--surface-1); color: var(--text-primary); }
-input[type="search"] { min-width: 280px; flex: 1; max-width: 440px; }
-textarea { width: 100%; min-height: 54px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.tile .label { color: var(--text-secondary); font-size: 13px; }
-.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; }
-.tile .hint { color: var(--text-secondary); font-size: 12px; }
+""" + STYLE + r"""<style>
+.card { margin-bottom: 20px; }
 .tile.clickable { cursor: pointer; }
-.tile.clickable:hover { border-color: var(--text-secondary); }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin: 4px 0 10px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--grid); margin: 4px 0 12px; }
-.tab { font: inherit; padding: 8px 14px; border: none; background: none; cursor: pointer; color: var(--text-secondary);
-  border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tab[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--text-primary); font-weight: 600; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--axis); background: transparent; color: var(--text-secondary); }
-.chip[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-.button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; cursor: pointer; text-decoration: none;
-  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); white-space: nowrap; }
-.button:hover { border-color: var(--text-secondary); }
-.button.primary { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-.button.small { font-size: 12px; padding: 2px 8px; }
-table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { padding: 7px 8px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
-th { color: var(--text-secondary); font-weight: 500; }
+.tile.clickable:hover { border-color: var(--accent); }
+.tabs { display: flex; gap: 4px; overflow-x: auto; padding: 5px; margin: 0 0 20px; background: var(--surface-2); border-radius: 12px; }
+.tab { font: inherit; font-weight: 500; padding: 8px 18px; border: none; border-radius: 8px; background: none; cursor: pointer;
+  color: var(--text-secondary); white-space: nowrap; flex: 1 0 auto; }
+.tab:hover { color: var(--text-primary); }
+.tab[aria-selected="true"] { background: var(--surface-1); color: var(--accent); font-weight: 650; box-shadow: var(--shadow); }
+textarea { width: 100%; min-height: 60px; }
+th, td { text-align: left; vertical-align: top; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.pick { cursor: pointer; }
-tr.pick:hover td, tr.selected td { background: var(--grid); }
-.sub2 { color: var(--text-secondary); font-size: 12px; }
-.tag { display: inline-block; font-size: 12px; padding: 1px 7px; margin: 1px 4px 1px 0; border-radius: 4px;
-  background: var(--grid); color: var(--text-primary); white-space: nowrap; }
-.tag.listed { background: transparent; border: 1px dashed var(--axis); color: var(--text-secondary); }
+tr.pick:hover td, tr.selected td { background: var(--accent-soft); }
 .lists td { vertical-align: middle; }
-mark { background: #ffe08a; color: #1a1a1a; border-radius: 2px; padding: 0 1px; }
-.abstract { white-space: pre-line; font-size: 13px; line-height: 1.5; max-width: 900px; }
-.snippet { font-size: 13px; margin: 4px 0; }
+.abstract { white-space: pre-line; font-size: 15px; line-height: 1.6; max-width: 80ch; }
+.snippet { font-size: 14px; margin: 4px 0; }
 .snippet b { font-weight: 500; color: var(--text-secondary); }
 .cat { font-weight: 600; white-space: nowrap; }
 .cat.empty, .cat.unverified { font-weight: 400; color: var(--text-secondary); }
-.editor { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 6px 0; }
-.editor .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-.index-group { margin-bottom: 8px; }
-.index-group b { display: block; font-size: 12px; color: var(--text-secondary); font-weight: 500; margin-bottom: 4px; }
-.index-group label { display: inline-flex; gap: 6px; align-items: center; margin: 0 14px 4px 0; cursor: pointer; }
-.links a { margin-right: 12px; font-size: 13px; }
-.msg { font-size: 13px; margin-left: 8px; }
-.msg.error { color: var(--critical); }
-.msg.ok { color: var(--good); }
-.more { margin-top: 10px; }
-svg { display: block; width: 100%; overflow: visible; }
-svg text { fill: var(--text-secondary); font-size: 12px; }
-svg .row-label { fill: var(--text-primary); }
-svg .hit { fill: transparent; }
+.editor { background: var(--page); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 8px 0; }
+.editor .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.index-group { margin-bottom: 10px; }
+.index-group b { display: block; font-size: 13px; color: var(--text-secondary); font-weight: 600; margin-bottom: 4px; }
+.index-group label { display: inline-flex; gap: 7px; align-items: center; margin: 0 16px 6px 0; cursor: pointer; }
+.links a { margin-right: 14px; font-size: 14px; }
+.msg { margin-left: 8px; }
 svg .row { cursor: pointer; }
 svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: underline; }
-.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
-  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.15); display: none; max-width: 300px; }
-.tip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 </style>
 </head>
 <body>
-<div class="viz-root"><main>
-  <div class="top">
-    <div>
-      <h1>Revistas e indexación</h1>
-      <p class="sub">Artículos según la categoría de la revista donde se publicaron. La categoría de una revista es la del mejor índice en que está: según tu verificación o, si no la verificaste, según las listas públicas de los índices (DOAJ, MEDLINE, SciELO…).</p>
-    </div>
-    <div style="text-align:right"><a href="./">← Volver al dashboard</a><div class="note" id="session" style="margin:4px 0 0"></div></div>
-  </div>
+<div class="viz-root">""" + topbar("revistas") + r"""<main>
+  <h1>Revistas e indexación</h1>
+  <p class="sub">Artículos según la categoría de la revista donde se publicaron. La categoría de una revista es la del mejor índice en que está: según tu verificación o, si no la verificaste, según las listas públicas de los índices (DOAJ, MEDLINE, SciELO…).</p>
 
   <div class="filters">
     <label>Desde <select id="from"></select></label>
@@ -150,7 +81,7 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
         <a class="button" id="a-csv" href="#" download>Descargar CSV</a>
       </div>
       <p class="note">«Vacía»: el artículo no tiene ISSN, ni se encontró por su DOI. Con «ISSN…» lo cargás a mano.</p>
-      <div id="a-list"></div>
+      <div id="a-list" class="scroll-x"></div>
     </div>
 
     <div id="tab-journals" hidden>
@@ -163,7 +94,7 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
         <a class="button" id="j-csv" href="#" download>Descargar CSV</a>
       </div>
       <p class="note">Ordenadas por artículos publicados. Clic en una revista para cargar en qué índices está; «Guardar y siguiente» pasa a la próxima de la lista.</p>
-      <div id="j-list"></div>
+      <div id="j-list" class="scroll-x"></div>
     </div>
 
     <div id="tab-terms" hidden>
@@ -176,22 +107,22 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
         <span class="note" id="t-count" style="margin:0"></span>
         <a class="button" id="t-csv" href="#" download>Descargar CSV</a>
       </div>
-      <div id="t-list"></div>
+      <div id="t-list" class="scroll-x"></div>
       <h3>Lista de términos</h3>
       <p class="note">Mayúsculas y acentos no importan. <code>palabra</code> busca la palabra entera; <code>porn*</code>, las que empiezan así; <code>hijo de puta</code>, esas palabras seguidas. Destildá «Activo» para dejar de buscar un término sin borrarlo.</p>
-      <div id="t-terms"></div>
+      <div id="t-terms" class="scroll-x"></div>
     </div>
 
     <div id="tab-indexes" hidden>
       <h3 style="margin-top:0">Listas públicas de los índices</h3>
       <p class="note">Precargan en qué índices está cada revista, por ISSN. Valen para las revistas que no verificaste a mano: tu verificación siempre tiene prioridad. Las que no se pueden descargar automáticamente (piden usuario o bloquean descargas automáticas) se bajan en el navegador y se cargan acá.</p>
-      <div id="l-list"></div>
+      <div id="l-list" class="scroll-x"></div>
       <h3>Páginas web de las revistas</h3>
       <p class="note">Se toman de DOAJ y SciELO al cargar sus listas, y de OpenAlex para el resto. Lo cargado a mano en la ficha de una revista tiene prioridad.</p>
-      <div id="w-list"></div>
+      <div id="w-list" class="scroll-x"></div>
       <h3>Índices y categorías</h3>
       <p class="note">La categoría de cada índice define la de las revistas que están en él. Si la URL contiene <code>{issn}</code>, la ficha de cada revista arma con ella el enlace de búsqueda.</p>
-      <div id="i-list"></div>
+      <div id="i-list" class="scroll-x"></div>
     </div>
   </section>
 </main></div>
@@ -750,15 +681,7 @@ function reloadAll() {
 }
 start().catch(error => $("tiles").innerHTML = `<p class="note">No se pudo cargar (${esc(error.message)}).</p>`);
 
-// ------------------------------------------------------------ session (who may edit)
-fetch("api/session", {cache: "no-store"}).then(r => r.json()).then(s => {
-  const el = document.getElementById("session"); if (!el) return;
-  const next = encodeURIComponent(location.pathname + location.search + location.hash);
-  el.innerHTML = s.user ? `Editando como <b>${esc(s.user)}</b> · <a href="usuarios">${s.rol === "superadmin" ? "Usuarios" : "Mi cuenta"}</a> · <a href="logout">Salir</a>`
-    : s.login ? `<a href="login?next=${next}">Ingresar para editar</a>`
-    : s.can_edit ? "" : "Solo lectura";
-}).catch(() => {});
-</script>
+""" + SESSION_SCRIPT + r"""</script>
 </body>
 </html>
 """
