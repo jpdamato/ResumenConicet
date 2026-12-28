@@ -61,6 +61,8 @@ pip install -r requirements.txt
 | `auth.py` | Usuarios, contraseñas cifradas y sesiones (`python auth.py superadmin <usuario>`) |
 | `users_page.py` | Páginas `/login` y `/usuarios` |
 | `profiles.py` | Estrellas de investigación de cada autor CONICET |
+| `transfer.py` | Estrellas de transferencia, según el resumen de la ficha BICyT |
+| `bicyt_masivo.py` | Descarga en tandas los resúmenes de las fichas de BICyT |
 | `slim_database.py` | Copia reducida de `conicet.db` para desplegar |
 | `datos.py` | Empaqueta los datos y los descarga al volumen en el primer arranque |
 | `Dockerfile`, `docker-entrypoint.sh`, `railway.json` | Despliegue |
@@ -113,6 +115,44 @@ de 1 a 5 estrellas (`profiles.py`, donde están todos los parámetros):
 
 Solo cuenta lo depositado en el repositorio, y un autor se reconoce por apellido e iniciales:
 quien deposita poco sale más bajo, y dos homónimos se suman.
+
+## Perfil de transferencia (estrellas)
+
+"Transferencia tecnológica e industria": los aportes fuera de la investigación, a empresas, el Estado
+u otros medios. También es visible solo con usuario ingresado. Sale del **resumen** que el investigador
+escribió en su ficha de BICyT, así que solo se califican los autores con la ficha cargada: en tandas
+con `bicyt_masivo.py` o a mano («Comparación con BICyT», en la ficha del autor, que tiene prioridad);
+los demás figuran con «—». `transfer.py` busca en ese texto:
+
+| Evidencia | Puntos |
+|---|---|
+| Patentes, licencias o empresas creadas | 3 |
+| Servicios (STAN), consultorías o asesoramiento | 2 |
+| Transferencia o vinculación tecnológica, convenios | 2 |
+| Trabajo con empresas, Estado o productores | 1 |
+| Desarrollo de productos o aplicación industrial | 1 |
+
+Cada tipo suma una sola vez: 0 puntos ★; 1 ★★; 2–3 ★★★; 4–5 ★★★★; 6 o más ★★★★★. La ficha del autor
+muestra las frases que dieron cada punto. Mide lo que el autor declara, sin verificarlo, y es una
+escala absoluta: no se compara con otros autores, como sí hace la de investigación.
+
+Las fichas cargadas antes de esta versión no tienen guardado el resumen: hay que tocar «Actualizar».
+
+### Cargar las fichas en tandas
+
+```
+python bicyt_masivo.py directorio            # personas de BICyT, cruzadas con los autores (2-3 min)
+python bicyt_masivo.py cargar --limite 200   # baja las siguientes 200; repetir para seguir
+python bicyt_masivo.py estado
+python bicyt_masivo.py revisar dudosos.csv   # los que no se asignaron por dudas
+python bicyt_masivo.py exportar fichas.json.gz                             # para llevarlas al sitio
+python bicyt_masivo.py --catalog /data/catalogo.db importar fichas.json.gz # en el servidor
+```
+
+Baja de a una ficha, con 1,5 segundos de pausa, primero los autores con más ítems. Se puede cortar y
+retomar. El cruce es por nombre: si hay homónimos o el repositorio solo tiene iniciales, no asigna a
+nadie y la persona queda en `revisar`; esas fichas se cargan a mano. Guarda solo nombre, dirección de
+la ficha y resumen.
 
 ## Despliegue con Docker (Railway u otro)
 

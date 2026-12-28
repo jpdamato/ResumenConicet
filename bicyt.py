@@ -60,8 +60,15 @@ def parse_production(page):
     return works
 
 
+def parse_summary(page):
+    """The "Resumen" the researcher wrote, or "" (a long one comes twice: cut and in full)."""
+    match = (re.search(r'id="collapseFullTextId-person-summary"[^>]*>(.*?)</span>', page, re.S)
+             or re.search(r'<span>Resumen</span>.*?bubble-type-large-info">\s*<span[^>]*>(.*?)</span>', page, re.S))
+    return text_of(match.group(1)) if match else ""
+
+
 def fetch_profile(text):
-    """{"slug", "url", "name", "persona", "works"} of a BICyT profile."""
+    """{"slug", "url", "name", "persona", "summary", "works"} of a BICyT profile."""
     import requests
     slug = profile_slug(text)
     url = f"{BASE}/fichas/p/{slug}"
@@ -83,7 +90,7 @@ def fetch_profile(text):
         raise BicytError(f"No se pudo consultar BICyT: {exc}") from None
     return {"slug": slug, "url": url, "persona": person.group(1),
             "name": text_of(name.group(1)).replace(" - CONICET", "") if name else slug,
-            "works": parse_production(listing.text)}
+            "summary": parse_summary(page.text), "works": parse_production(listing.text)}
 
 
 # ------------------------------------------------------------------ comparison

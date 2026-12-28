@@ -605,14 +605,14 @@ function drawList(kind) {
   if (!L.rows.length) { $(`${kind}-list`).innerHTML = `<p class="note">Sin resultados con estos filtros.</p>`; return; }
   const withStars = isAuthor && L.rows.some(r => "stars" in r);
   let h = `<table class="list"><thead><tr><th>${isAuthor ? "Autor" : "Grupo"}</th>${isAuthor ? "" : "<th>Autores</th>"}`
-    + (withStars ? `<th title="Perfil de investigación: visible solo con usuario">Investigación</th>` : "")
+    + (withStars ? `<th title="Perfil de investigación: visible solo con usuario">Investigación</th><th title="Transferencia tecnológica e industria, según el resumen de su ficha BICyT: visible solo con usuario">Transferencia</th>` : "")
     + `<th>Ítems</th><th class="left">Áreas</th><th>En el exterior</th><th>Coautoría int.</th><th>Años</th></tr></thead><tbody>`;
   for (const r of L.rows) {
     const [title, sub] = isAuthor ? [r.name, unitFirst(r.affiliation)] : splitGroup(r.name);
     h += `<tr class="pick" tabindex="0" data-kind="${isAuthor ? "author" : "group"}" data-id="${esc(r.key)}">`
       + `<td class="who"><div class="name">${esc(title)}</div><div class="sub2" title="${esc(sub)}">${esc(sub)}</div></td>`
       + (isAuthor ? "" : `<td>${fmt(r.authors)}</td>`)
-      + (withStars ? `<td>${starsHtml(r.stars)}</td>` : "")
+      + (withStars ? `<td>${starsHtml(r.stars)}</td><td>${starsHtml(r.transfer, NO_TRANSFER)}</td>` : "")
       + `<td>${fmt(r.items)}</td><td class="areas">${areaTags(r.areas)}</td>`
       + `<td>${pct(r.international, r.international + r.national)}</td><td>${pct(r.intl_collab, r.collab_known)}</td>`
       + `<td>${span(r)}</td></tr>`;
@@ -648,8 +648,9 @@ function pubLink(p) {
 const linkButton = (kind, id, label, n) =>
   `<button class="link" data-kind="${kind}" data-id="${esc(id)}">${esc(label)}${n ? `<small>${fmt(n)}</small>` : ""}</button>`;
 
-function starsHtml(n) {
-  if (!n) return `<span class="note" title="Sin calificar: sin afiliación CONICET o sin ítems en la ventana">—</span>`;
+const NO_TRANSFER = "Sin calificar: falta cargar su ficha de BICyT, o no tiene resumen";
+function starsHtml(n, none = "Sin calificar: sin afiliación CONICET o sin ítems en la ventana") {
+  if (!n) return `<span class="note" title="${none}">—</span>`;
   return `<span class="stars" role="img" aria-label="${n} de 5 estrellas" title="${n} de 5">${"★".repeat(n)}<span class="off">${"★".repeat(5 - n)}</span></span>`;
 }
 
@@ -670,6 +671,30 @@ function researchHtml(r) {
       <dt>Artículos internacionales</dt><dd>${fmt(p.international)} (${cats})</dd>
       <dt>Puntaje ponderado</dt><dd>${num(p.score)} en ${p.years} año${p.years === 1 ? "" : "s"} activo${p.years === 1 ? "" : "s"}: ${num(p.rate)} por año (mediana del grupo: ${num(p.peer_median)})</dd>
     </dl>${note}</div>`;
+}
+
+const TRANSFER_MISSING = {
+  ficha: "Sin calificar: su ficha de BICyT todavía no se cargó. Podés cargarla en «Comparación con BICyT», más abajo.",
+  actualizar: "Sin calificar: la ficha se cargó antes de guardar el resumen. Tocá «Actualizar» en «Comparación con BICyT», más abajo.",
+  vacio: "Sin calificar: su ficha de BICyT no tiene resumen.",
+};
+function transferHtml(t) {
+  const m = t.method, p = t.profile;
+  const points = n => `${n} punto${n === 1 ? "" : "s"}`;
+  const note = `<p class="note">Aportes fuera de la investigación (empresas, Estado, productores) que el autor menciona en el resumen de su ficha de BICyT.
+    Cada tipo suma una sola vez: ${m.evidence.map(([l, n]) => `${esc(l.toLowerCase())} ${n}`).join("; ")}.
+    Estrellas: sin menciones 1; desde ${m.bands.map((b, i) => `${points(b)}, ${i + 2}`).join("; desde ")}.
+    Es una escala absoluta (no compara con otros autores) y mide lo que el autor declara, no lo verifica.</p>`;
+  if (!p) return `<p>${TRANSFER_MISSING[t.missing]}</p>${note}`;
+  const rows = p.evidence.map(e => `<dt>${esc(e.label)} (+${e.points})</dt><dd>${e.quotes.map(([a, found, b]) =>
+    `<div>${esc(a)}<mark>${esc(found)}</mark>${esc(b)}</div>`).join("")}</dd>`).join("");
+  return `<div class="research"><div style="font-size:22px">${starsHtml(p.stars)}</div>
+    ${rows ? `<dl>${rows}</dl>` : `<p>El resumen no menciona actividades de transferencia.</p>`}${note}</div>`;
+}
+function drawTransfer(t) {
+  if (!t || !$("d-transfer")) return;
+  $("d-transfer-body").innerHTML = transferHtml(t);
+  $("d-transfer-stars").innerHTML = starsHtml(t.profile && t.profile.stars, NO_TRANSFER);
 }
 
 function drawDetail(kind, d) {
@@ -694,6 +719,7 @@ function drawDetail(kind, d) {
     ["Años", span(d)],
   ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("")
     + (d.research ? `<div class="tile" id="d-research-tile" style="cursor:pointer" title="Ver el detalle"><div class="label">Perfil de investigación</div><div class="value">${starsHtml(d.research.profile && d.research.profile.stars)}</div></div>` : "")
+    + (d.transfer ? `<div class="tile" id="d-transfer-tile" style="cursor:pointer" title="Ver el detalle"><div class="label">Perfil de transferencia</div><div class="value" id="d-transfer-stars"></div></div>` : "")
     + (isAuthor ? `<div class="tile" id="d-bicyt-tile" style="cursor:pointer" title="Ver la comparación con BICyT"><div class="label">Producción en BICyT</div><div class="value">…</div></div>` : "");
 
   let side;
@@ -721,6 +747,7 @@ function drawDetail(kind, d) {
       <div class="wide"><h3>Por año</h3><div id="d-year"></div></div>
       ${side}
       ${d.research ? `<div class="wide" id="d-research"><h3>Perfil de investigación<span class="private-tag">visible solo con usuario</span></h3>${researchHtml(d.research)}</div>` : ""}
+      ${d.transfer ? `<div class="wide" id="d-transfer"><h3>Transferencia tecnológica e industria<span class="private-tag">visible solo con usuario</span></h3><div id="d-transfer-body"></div></div>` : ""}
       ${isAuthor ? `<div class="wide"><h3>Comparación con BICyT (producción declarada en SIGEVA)</h3><div id="d-bicyt"><p class="note">Cargando…</p></div></div>` : ""}
       <div class="wide"><h3>Publicaciones${d.publications.length < d.items ? ` (las ${d.publications.length} más recientes)` : ""}</h3>
         <table class="pubs"><thead><tr><th>Año</th><th>Título y revista o evento</th><th>Tipo</th><th>Área y disciplina</th><th>Alcance</th></tr></thead>
@@ -732,6 +759,8 @@ function drawDetail(kind, d) {
   if (isAuthor) {
     loadBicyt(d.key);
     $("d-bicyt-tile").onclick = () => $("d-bicyt").scrollIntoView({behavior: "smooth", block: "start"});
+    drawTransfer(d.transfer);
+    if (d.transfer) $("d-transfer-tile").onclick = () => $("d-transfer").scrollIntoView({behavior: "smooth", block: "start"});
     if (d.research) $("d-research-tile").onclick = () => $("d-research").scrollIntoView({behavior: "smooth", block: "start"});
   }
 }
@@ -779,6 +808,7 @@ function drawBicyt(key, b) {
                                                           body: JSON.stringify({key, url})});
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (people.detail?.id === key) drawTransfer(data.transfer);
       await loadBicyt(key);
     } catch (error) {
       $("bicyt-msg").textContent = error.message;

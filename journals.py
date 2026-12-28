@@ -156,8 +156,18 @@ CREATE TABLE IF NOT EXISTS autores_bicyt (      -- an author's BICyT profile and
     autor TEXT PRIMARY KEY,           -- author key (apellido|iniciales)
     url TEXT NOT NULL, nombre TEXT, persona TEXT,
     produccion TEXT NOT NULL,         -- JSON: [{id, title, type, authors, publisher, year, url}]
-    consultado_en TEXT NOT NULL
+    consultado_en TEXT NOT NULL,
+    resumen TEXT                      -- what they wrote of themselves; NULL: loaded before it was kept
 );
+CREATE TABLE IF NOT EXISTS bicyt_personas (     -- everybody in BICyT (see bicyt_masivo.py)
+    ficha TEXT PRIMARY KEY,           -- the last part of the profile's address
+    nombre TEXT NOT NULL,
+    autor TEXT,                       -- author key; NULL: not matched, see motivo
+    items INTEGER NOT NULL, motivo TEXT,
+    resumen TEXT, error TEXT,
+    consultado_en TEXT                -- NULL: profile not downloaded yet
+);
+CREATE INDEX IF NOT EXISTS bicyt_personas_autor ON bicyt_personas(autor);
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor INTEGER NOT NULL);
 INSERT OR IGNORE INTO meta VALUES ('revision', 0);
 CREATE TABLE IF NOT EXISTS revistas (
@@ -369,6 +379,9 @@ class Catalog:
             columns = {row[1] for row in db.execute("PRAGMA table_info(revistas_verificacion)")}
             if columns and "sin_revision" not in columns:      # catalogue from an older version
                 db.execute("ALTER TABLE revistas_verificacion ADD COLUMN sin_revision INTEGER NOT NULL DEFAULT 0")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(autores_bicyt)")}
+            if columns and "resumen" not in columns:
+                db.execute("ALTER TABLE autores_bicyt ADD COLUMN resumen TEXT")
             db.executescript(SCHEMA)
             if not db.execute("SELECT 1 FROM indices LIMIT 1").fetchone():
                 db.executemany("INSERT INTO indices (nombre, categoria, url) VALUES (?, ?, ?)",
@@ -595,13 +608,78 @@ class Catalog:
         return {"url": row["url"], "name": row["nombre"], "persona": row["persona"],
                 "works": json.loads(row["produccion"]), "date": row["consultado_en"]}
 
+    def bicyt_summaries(self, authors):
+        """author -> summary (None: not kept yet), for those with a BICyT profile loaded:
+        by hand, which goes first, or in bulk (bicyt_masivo.py)."""
+        authors = list(authors)
+        marks = ",".join("?" * len(authors))
+        with self.transaction() as db:
+            found = dict(tuple(row) for row in db.execute(
+                "SELECT autor, resumen FROM bicyt_personas "
+                f"WHERE resumen IS NOT NULL AND autor IN ({marks})", authors))
+            for author, summary in db.execute(
+                    f"SELECT autor, resumen FROM autores_bicyt WHERE autor IN ({marks})", authors):
+                if summary is not None or author not in found:
+                    found[author] = summary
+            return found
+
+    def save_bicyt_people(self, rows):
+        """rows: (ficha, nombre, autor, items, motivo). Summaries already downloaded stay."""
+        with self.transaction() as db:
+            db.executemany(
+                "INSERT INTO bicyt_personas (ficha, nombre, autor, items, motivo) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(ficha) DO UPDATE SET nombre = excluded.nombre, autor = excluded.autor, "
+                "items = excluded.items, motivo = excluded.motivo", rows)
+
+    def bicyt_pending(self, limit):
+        with self.transaction() as db:
+            return [row[0] for row in db.execute(
+                "SELECT ficha FROM bicyt_personas WHERE autor IS NOT NULL AND consultado_en IS NULL "
+                "ORDER BY items DESC, ficha LIMIT ?", (limit,))]
+
+    def save_bicyt_summary(self, ficha, summary, error=None):
+        with self.transaction() as db:
+            db.execute("UPDATE bicyt_personas SET resumen = ?, error = ?, consultado_en = ? WHERE ficha = ?",
+                       (summary, error, datetime.now().strftime("%Y-%m-%d %H:%M"), ficha))
+
+    def bicyt_downloaded(self):
+        with self.transaction() as db:
+            return [list(row) for row in db.execute(
+                "SELECT ficha, nombre, autor, items, resumen, consultado_en FROM bicyt_personas "
+                "WHERE autor IS NOT NULL AND resumen IS NOT NULL ORDER BY ficha")]
+
+    def import_bicyt_downloaded(self, rows):
+        """Rows of bicyt_downloaded() from another catalogue. All or none; the rest is not touched."""
+        with self.transaction() as db:
+            db.executemany(
+                "INSERT INTO bicyt_personas (ficha, nombre, autor, items, resumen, consultado_en) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(ficha) DO UPDATE SET nombre = excluded.nombre, "
+                "autor = excluded.autor, items = excluded.items, motivo = NULL, error = NULL, "
+                "resumen = excluded.resumen, consultado_en = excluded.consultado_en", rows)
+
+    def bicyt_doubtful(self):
+        with self.transaction() as db:
+            return [tuple(row) for row in db.execute(
+                "SELECT ficha, nombre, items, motivo FROM bicyt_personas "
+                "WHERE autor IS NULL AND motivo <> 'sin autor' ORDER BY items DESC, nombre")]
+
+    def bicyt_people_status(self):
+        with self.transaction() as db:
+            return [tuple(row) for row in db.execute(
+                "SELECT CASE WHEN autor IS NULL THEN 'sin asignar: ' || motivo "
+                "WHEN consultado_en IS NULL THEN 'pendientes de descargar' "
+                "WHEN error IS NOT NULL THEN 'con error: ' || error "
+                "WHEN resumen = '' THEN 'descargadas, sin resumen' ELSE 'descargadas' END AS estado, "
+                "COUNT(*) FROM bicyt_personas GROUP BY estado ORDER BY 2 DESC")]
+
     def save_bicyt(self, author, profile):
         import json
         with self.transaction() as db:
-            db.execute("INSERT OR REPLACE INTO autores_bicyt VALUES (?, ?, ?, ?, ?, ?)",
+            db.execute("INSERT OR REPLACE INTO autores_bicyt (autor, url, nombre, persona, produccion, "
+                       "consultado_en, resumen) VALUES (?, ?, ?, ?, ?, ?, ?)",
                        (author, profile["url"], profile["name"], profile["persona"],
                         json.dumps(profile["works"], ensure_ascii=False),
-                        datetime.now().strftime("%Y-%m-%d %H:%M")))
+                        datetime.now().strftime("%Y-%m-%d %H:%M"), profile["summary"]))
 
     def forget_bicyt(self, author):
         with self.transaction() as db:

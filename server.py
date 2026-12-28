@@ -106,6 +106,7 @@ from users_page import LOGIN_PAGE, USERS_PAGE
 from texts import Texts, item_texts, term_query
 from people import PeopleIndex, is_unit, item_people, search_tokens
 from profiles import ResearchProfiles
+import transfer
 
 JOURNAL_CATEGORIES = (*CATEGORIES, UNVERIFIED)
 EMPTY = "Vacía"                                  # article with no journal identified
@@ -379,8 +380,23 @@ class Store:
         with self.lock:
             ranking = self.author_ranking(filters, query, multi)
             _, counted = self.scopes_for_people(filters)
-            return {"total": len(ranking), "offset": offset,
-                    "rows": [self.author_row(k, counted, stars) for k in ranking[offset:offset + limit]]}
+            keys = ranking[offset:offset + limit]
+            rows = [self.author_row(k, counted, stars) for k in keys]
+            if stars:
+                summaries = self.catalog.bicyt_summaries(keys)
+                for row in rows:
+                    profile = transfer.transfer_profile(summaries.get(row["key"]))
+                    row["transfer"] = profile["stars"] if profile else None
+            return {"total": len(ranking), "offset": offset, "rows": rows}
+
+    def transfer(self, key):
+        """Transfer stars, from the summary in the author's BICyT profile (transfer.py)."""
+        summaries = self.catalog.bicyt_summaries([key])
+        # Why there is no rating: no profile loaded, loaded before summaries were kept, or empty.
+        missing = ("ficha" if key not in summaries else "actualizar" if summaries[key] is None
+                   else None if summaries[key].strip() else "vacio")
+        return {"profile": transfer.transfer_profile(summaries.get(key)), "missing": missing,
+                "method": transfer.method()}
 
     def author(self, key, filters, stars=False):
         with self.lock:
@@ -400,6 +416,7 @@ class Store:
             if stars:
                 research = self.research()
                 result["research"] = {"profile": research.profile(key), "method": research.method()}
+                result["transfer"] = self.transfer(key)
         result["publications"] = self.publications(uuids)
         return result
 
@@ -436,7 +453,7 @@ class Store:
             raise CatalogError("Ese autor no existe.")
         if not (data.get("url") or "").strip():
             self.catalog.forget_bicyt(key)
-            return {"ok": True}
+            return {"ok": True, "transfer": self.transfer(key)}
         try:
             profile = bicyt.fetch_profile(data["url"])      # outside the lock: it takes seconds
         except bicyt.BicytError as exc:
@@ -444,7 +461,7 @@ class Store:
         if not profile["works"]:
             raise CatalogError("La ficha no tiene producción cargada (o BICyT cambió su página).")
         self.catalog.save_bicyt(key, profile)
-        return {"ok": True, "works": len(profile["works"])}
+        return {"ok": True, "works": len(profile["works"]), "transfer": self.transfer(key)}
 
     # -- groups
 
