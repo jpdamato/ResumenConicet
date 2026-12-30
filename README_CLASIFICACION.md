@@ -107,8 +107,8 @@ reconoce 6. No alcanza para publicarlas.
 - Mide el parecido con el criterio de Claude, no una verdad establecida por especialistas.
 - 146 ejemplos son pocos para todas las disciplinas; no se midió el acierto por área, así que comparar
   áreas entre sí pide cautela.
-- La probabilidad que acompaña a cada clase sirve para ordenar. No está calibrada: 0,95 no significa que
-  acierte el 95 % de las veces.
+- La probabilidad que se guarda con cada clase no indica cuán confiable es: casi siempre supera 0,98,
+  también cuando el modelo se equivoca. Por eso el sitio no la muestra.
 - Lo que más mejoraría el resultado son etiquetas de especialistas en cada área.
 
 ## Dónde está y cómo se rehace

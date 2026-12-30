@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS articulos_clasificacion (  -- what a model says of an
     uuid TEXT NOT NULL,
     tarea TEXT NOT NULL,              -- 'uso': con uso, sin uso; 'categorias': teorico ... aplicable
     clase TEXT NOT NULL,
-    probabilidad REAL NOT NULL,       -- the model's, of that class: a ranking, not a measured accuracy
+    probabilidad REAL NOT NULL,       -- the model's, of that class: nearly always > 0.98, even when wrong
     modelo TEXT NOT NULL,
     PRIMARY KEY (tarea, uuid)
 ) WITHOUT ROWID;

@@ -295,7 +295,7 @@ function drawArticles() {
     h += `<tr><td>${r.year || "–"}</td><td>${link(r)}<div class="sub2">${esc(authors)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}</div></td>`
       + `<td>${journalCell(r)}${r.manual ? `<div class="sub2">ISSN cargado a mano el ${esc(r.manual.date)}</div>` : ""}</td>`
       + `<td><span class="${catClass(r.category)}">${esc(r.category)}</span>${r.origin === "manual" ? `<div class="sub2">${r.indexes.map(esc).join(", ") || "verificada: en ningún índice"}</div>` : r.listed.length ? `<div class="sub2">${r.listed.map(([n]) => esc(n)).join(", ")} (según listas)</div>` : ""}</td>`
-      + `<td style="white-space:nowrap">${r.use ? `${esc(r.use[0])}<div class="sub2" title="Seguridad del modelo; no es el acierto medido">${Math.round(100 * r.use[1])}%</div>` : `<span class="sub2">sin clasificar</span>`}</td>`
+      + `<td style="white-space:nowrap">${r.use ? esc(r.use[0]) : `<span class="sub2">sin clasificar</span>`}</td>`
       + `<td style="white-space:nowrap">${abstractButton(r.uuid)} <button class="button small" data-edit-article="${esc(r.uuid)}">ISSN…</button></td></tr>`;
     if (state.openAbstracts.has(r.uuid)) h += `<tr><td></td><td colspan="5">${abstractBox(r.uuid)}</td></tr>`;
     if (L.open === r.uuid) h += `<tr><td colspan="6">${articleEditor(r)}</td></tr>`;
