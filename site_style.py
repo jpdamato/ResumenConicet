@@ -162,7 +162,7 @@ def topbar(current=None):
     """The bar on top of every page. The links need the server: the static dashboard hides them."""
     links = "".join(f'<a href="{href}"{" aria-current=" + chr(34) + "page" + chr(34) if key == current else ""}>{label}</a>'
                     for key, href, label in LINKS)
-    return (f'<header class="topbar"><div class="topbar-in"><a class="brand" href="./">Auditoría CONICET</a>'
+    return (f'<header class="topbar"><div class="topbar-in"><a class="brand" href="./">Producción Científica</a>'
             f'<nav class="nav live-only" aria-label="Secciones">{links}</nav>'
             f'<div class="session live-only" id="session"></div></div></header>')
 

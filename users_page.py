@@ -37,7 +37,7 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ingresar · Auditoría CONICET</title>
+<title>Ingresar · Producción Científica</title>
 """ + STYLE + r"""
 </head>
 <body>
@@ -95,7 +95,7 @@ USERS_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usuarios · Auditoría CONICET</title>
+<title>Usuarios · Producción Científica</title>
 """ + STYLE + r"""
 </head>
 <body>
