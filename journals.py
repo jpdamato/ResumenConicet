@@ -17,6 +17,7 @@ holds a copy of the journal list for SQL:
     revistas_indices     journal -> index, as you verified it
     revistas_verificacion  journals already checked, indexed or not
     articulos_manual     ISSN typed by hand for an article (wins over the metadata)
+    articulos_clasificacion  theoretical or with a practical use, by its abstract (classify.py)
     doi_issn             ISSN found through Crossref for articles that only have a DOI
                          (python journals.py doi)
     revistas_categoria   view: each journal with its indexes and category
@@ -168,6 +169,14 @@ CREATE TABLE IF NOT EXISTS bicyt_personas (     -- everybody in BICyT (see bicyt
     consultado_en TEXT                -- NULL: profile not downloaded yet
 );
 CREATE INDEX IF NOT EXISTS bicyt_personas_autor ON bicyt_personas(autor);
+CREATE TABLE IF NOT EXISTS articulos_clasificacion (  -- what a model says of an abstract (classify.py)
+    uuid TEXT NOT NULL,
+    tarea TEXT NOT NULL,              -- 'uso': con uso, sin uso; 'categorias': teorico ... aplicable
+    clase TEXT NOT NULL,
+    probabilidad REAL NOT NULL,       -- the model's, of that class: a ranking, not a measured accuracy
+    modelo TEXT NOT NULL,
+    PRIMARY KEY (tarea, uuid)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor INTEGER NOT NULL);
 INSERT OR IGNORE INTO meta VALUES ('revision', 0);
 CREATE TABLE IF NOT EXISTS revistas (
@@ -656,6 +665,25 @@ class Catalog:
                 "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(ficha) DO UPDATE SET nombre = excluded.nombre, "
                 "autor = excluded.autor, items = excluded.items, motivo = NULL, error = NULL, "
                 "resumen = excluded.resumen, consultado_en = excluded.consultado_en", rows)
+
+    # -- articles classified by their abstract (classify.py)
+
+    def classified(self, task):
+        """[(uuid, class, probability, model)]"""
+        with self.transaction() as db:
+            return [tuple(row) for row in db.execute(
+                "SELECT uuid, clase, probabilidad, modelo FROM articulos_clasificacion WHERE tarea = ? ORDER BY uuid",
+                (task,))]
+
+    def save_classified(self, task, rows):
+        """Rows as classified() gives them. All or none; other tables are not touched."""
+        with self.transaction() as db:
+            db.executemany("INSERT OR REPLACE INTO articulos_clasificacion (tarea, uuid, clase, probabilidad, modelo) "
+                           "VALUES (?, ?, ?, ?, ?)", [(task, *row) for row in rows])
+
+    def announce(self):
+        """Let a running server know that something was loaded from the terminal (see sync)."""
+        self._changed()
 
     def bicyt_doubtful(self):
         with self.transaction() as db:

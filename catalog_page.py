@@ -77,10 +77,12 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
       </div>
       <div class="toolbar">
         <input type="search" id="a-q" placeholder="Buscar en título, autores, revista, ISSN o DOI" autocomplete="off">
+        <label>Uso <select id="a-use"><option value="">Todos</option><option>con uso</option><option>sin uso</option><option>sin clasificar</option></select></label>
         <span class="note" id="a-count" style="margin:0"></span>
         <a class="button" id="a-csv" href="#" download>Descargar CSV</a>
       </div>
       <p class="note">«Vacía»: el artículo no tiene ISSN, ni se encontró por su DOI. Con «ISSN…» lo cargás a mano.</p>
+      <p class="note">«Uso»: si el resumen nombra, desarrolla o prueba una aplicación concreta, según un modelo automático. Es orientativo: en la prueba, de cada 10 marcados «con uso», unos 6 lo eran. <span id="a-classified"></span> <a href="https://github.com/jpdamato/ResumenConicet/blob/main/README_CLASIFICACION.md" target="_blank" rel="noopener">Cómo se clasificó</a></p>
       <div id="a-list" class="scroll-x"></div>
     </div>
 
@@ -142,7 +144,7 @@ const listedTags = r => r.listed.map(([n, d]) => `<span class="tag listed" title
 const catClass = c => c === "Vacía" ? "cat empty" : c === "Sin verificar" ? "cat unverified" : "cat";
 
 const state = {from: null, to: null, area: "", tab: "articles",
-  articles: {cat: "", q: "", rows: [], total: 0, open: null},
+  articles: {cat: "", q: "", use: "", rows: [], total: 0, open: null},
   journals: {cat: "", q: "", rows: [], total: 0, open: null},
   indexes: [],
   terms: {group: "", state: "pendiente", term: "", q: "", rows: [], total: 0, list: []},
@@ -245,12 +247,14 @@ for (const kind of ["articles", "journals"]) {
   $(`${kind[0]}-q`).oninput = e => { clearTimeout(timer);
     timer = setTimeout(() => { state[kind].q = e.target.value.trim(); loadList(kind); }, 300); };
 }
+$("a-use").onchange = e => { state.articles.use = e.target.value; loadList("articles"); };
 
 // ------------------------------------------------------------ lists
 async function loadList(kind, append = false) {
   const L = state[kind], p = filterQuery();
   if (L.cat) p.set("category", L.cat);
   if (L.q) p.set("q", L.q);
+  if (L.use) p.set("use", L.use);
   $(`${kind[0]}-csv`).href = `api/catalog/${kind}.csv?${p}`;
   p.set("offset", append ? L.rows.length : 0);
   p.set("limit", 50);
@@ -260,6 +264,8 @@ async function loadList(kind, append = false) {
     if (token !== L.token) return;
     L.rows = append ? L.rows.concat(data.rows) : data.rows;
     L.total = data.total;
+    if (kind === "articles") $("a-classified").textContent = data.classified < data.all_articles
+      ? `Hay ${fmt(data.classified)} de ${fmt(data.all_articles)} artículos clasificados.` : "";
     if (!append) L.open = null;
     (kind === "articles" ? drawArticles : drawJournals)();
   } catch (error) {
@@ -283,15 +289,16 @@ function drawArticles() {
   const L = state.articles;
   $("a-count").textContent = `${fmt(L.total)} artículos`;
   if (!L.rows.length) { $("a-list").innerHTML = `<p class="note">Sin artículos con estos filtros.</p>`; return; }
-  let h = `<table><thead><tr><th>Año</th><th>Artículo</th><th>Revista</th><th>Categoría</th><th></th></tr></thead><tbody>`;
+  let h = `<table><thead><tr><th>Año</th><th>Artículo</th><th>Revista</th><th>Categoría</th><th>Uso</th><th></th></tr></thead><tbody>`;
   for (const r of L.rows) {
     const authors = r.authors.join("; ") + (r.author_count > r.authors.length ? ` y ${r.author_count - r.authors.length} más` : "");
     h += `<tr><td>${r.year || "–"}</td><td>${link(r)}<div class="sub2">${esc(authors)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}</div></td>`
       + `<td>${journalCell(r)}${r.manual ? `<div class="sub2">ISSN cargado a mano el ${esc(r.manual.date)}</div>` : ""}</td>`
       + `<td><span class="${catClass(r.category)}">${esc(r.category)}</span>${r.origin === "manual" ? `<div class="sub2">${r.indexes.map(esc).join(", ") || "verificada: en ningún índice"}</div>` : r.listed.length ? `<div class="sub2">${r.listed.map(([n]) => esc(n)).join(", ")} (según listas)</div>` : ""}</td>`
+      + `<td style="white-space:nowrap">${r.use ? `${esc(r.use[0])}<div class="sub2" title="Seguridad del modelo; no es el acierto medido">${Math.round(100 * r.use[1])}%</div>` : `<span class="sub2">sin clasificar</span>`}</td>`
       + `<td style="white-space:nowrap">${abstractButton(r.uuid)} <button class="button small" data-edit-article="${esc(r.uuid)}">ISSN…</button></td></tr>`;
-    if (state.openAbstracts.has(r.uuid)) h += `<tr><td></td><td colspan="4">${abstractBox(r.uuid)}</td></tr>`;
-    if (L.open === r.uuid) h += `<tr><td colspan="5">${articleEditor(r)}</td></tr>`;
+    if (state.openAbstracts.has(r.uuid)) h += `<tr><td></td><td colspan="5">${abstractBox(r.uuid)}</td></tr>`;
+    if (L.open === r.uuid) h += `<tr><td colspan="6">${articleEditor(r)}</td></tr>`;
   }
   $("a-list").innerHTML = h + "</tbody></table>" + moreButton("articles", L);
 }
@@ -437,6 +444,7 @@ async function refreshAfterChange(kind) {
   const p = filterQuery();
   if (L.cat) p.set("category", L.cat);
   if (L.q) p.set("q", L.q);
+  if (L.use) p.set("use", L.use);
   p.set("offset", 0); p.set("limit", Math.min(shown, 500));
   const data = await api(`api/catalog/${kind}`, p);
   L.rows = data.rows; L.total = data.total; L.open = kind === "articles" ? null : keep;

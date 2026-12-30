@@ -65,6 +65,9 @@ pip install -r requirements.txt
 | `profiles.py` | Estrellas de investigación de cada autor CONICET |
 | `transfer.py` | Estrellas de transferencia, según el resumen de la ficha BICyT |
 | `bicyt_masivo.py` | Descarga en tandas los resúmenes de las fichas de BICyT |
+| `labeling.py` | Muestra y página local para clasificar artículos a mano, de teórico a aplicable (`etiquetas.db`, hecha a mano: respaldarla) |
+| `train_xlmr.py` | Entrena XLM-RoBERTa con esas etiquetas y mide cuánto acierta |
+| `classify.py` | Clasifica todos los artículos con ese modelo (`catalogo.db`, tabla `articulos_clasificacion`) |
 | `slim_database.py` | Copia reducida de `conicet.db` para desplegar |
 | `datos.py` | Empaqueta los datos y los descarga al volumen en el primer arranque |
 | `Dockerfile`, `docker-entrypoint.sh`, `railway.json` | Despliegue |
@@ -155,6 +158,12 @@ Baja de a una ficha, con 1,5 segundos de pausa, primero los autores con más ít
 retomar. El cruce es por nombre: si hay homónimos o el repositorio solo tiene iniciales, no asigna a
 nadie y la persona queda en `revisar`; esas fichas se cargan a mano. Guarda solo nombre, dirección de
 la ficha y resumen.
+
+## Clasificación por resumen: ¿tiene un uso concreto?
+
+Cada artículo con un resumen suficiente queda como `con uso` o `sin uso` (`catalogo.db`, tabla
+`articulos_clasificacion`), según un modelo ajustado con ejemplos que etiquetó Claude. Los criterios,
+los datos, el modelo, cuánto acierta y cómo rehacerla: [README_CLASIFICACION.md](README_CLASIFICACION.md).
 
 ## Despliegue con Docker (Railway u otro)
 
