@@ -117,7 +117,8 @@ WRITE_JOURNALS_SECONDS = 300   # catalogo.db's journal list is rewritten at most
 
 MAX_UPLOAD = 96 * 1024 * 1024   # a list file in base64 (Scopus' Excel is ~30 MB)
 UNCLASSIFIED = "sin clasificar"
-USES = ("con uso", "sin uso", UNCLASSIFIED)
+USE_LEVELS = {"con uso": "3 a 5", "sin uso": "1 a 2"}     # in the 1 to 5 scale of applicability
+USES = (*USE_LEVELS, UNCLASSIFIED)
 MIN_REFRESH_SECONDS = 15   # requests closer together than this reuse the last read
 SCOPES = ("Internacional", "Nacional", "Sin dato")
 AREAS = (*MAJOR_AREAS.values(), "Multidisciplinaria", "Sin área")
@@ -373,7 +374,7 @@ class Store:
         index = self.cached(("universities",), lambda: Universities(self.people))
         return index.of(key, lambda uuid: self.items[uuid][0])
 
-    def author_row(self, key, counted, stars=False):
+    def author_row(self, key, counted):
         uuids = self.people.author_items[key] & counted
         # The research unit used most, rather than a bare "CONICET" or regional office.
         names = [self.people.group_name(g)
@@ -382,21 +383,19 @@ class Store:
         row = {"key": key, "name": self.people.display_name(key), "affiliation": main,
                "university": next((u["name"] for u in self.universities(key)), None),
                **self.summary(uuids)}
-        if stars:
-            row["stars"] = self.research().stars(key)
+        row["stars"] = self.research().stars(key)
         return row
 
-    def authors(self, filters, query, multi, offset, limit, stars=False):
+    def authors(self, filters, query, multi, offset, limit):
         with self.lock:
             ranking = self.author_ranking(filters, query, multi)
             _, counted = self.scopes_for_people(filters)
             keys = ranking[offset:offset + limit]
-            rows = [self.author_row(k, counted, stars) for k in keys]
-            if stars:
-                summaries = self.catalog.bicyt_summaries(keys)
-                for row in rows:
-                    profile = transfer.transfer_profile(summaries.get(row["key"]))
-                    row["transfer"] = profile["stars"] if profile else None
+            rows = [self.author_row(k, counted) for k in keys]
+            summaries = self.catalog.bicyt_summaries(keys)
+            for row in rows:
+                profile = transfer.transfer_profile(summaries.get(row["key"]))
+                row["transfer"] = profile["stars"] if profile else None
             return {"total": len(ranking), "offset": offset, "rows": rows}
 
     def transfer(self, key):
@@ -408,7 +407,7 @@ class Store:
         return {"profile": transfer.transfer_profile(summaries.get(key)), "missing": missing,
                 "method": transfer.method()}
 
-    def author(self, key, filters, stars=False):
+    def author(self, key, filters):
         with self.lock:
             every = self.people.author_items.get(key)
             if not every:
@@ -424,10 +423,9 @@ class Store:
                                  self.people.affiliations(key, uuids).most_common()],
                 "coauthors": [[k, self.people.display_name(k), n] for k, n in coauthors],
             }
-            if stars:
-                research = self.research()
-                result["research"] = {"profile": research.profile(key), "method": research.method()}
-                result["transfer"] = self.transfer(key)
+            research = self.research()
+            result["research"] = {"profile": research.profile(key), "method": research.method()}
+            result["transfer"] = self.transfer(key)
         result["publications"] = self.publications(uuids)
         return result
 
@@ -979,7 +977,7 @@ class Store:
             elif kind == "articles":
                 writer.writerow(["uuid", "anio", "titulo", "url", "doi", "issn_revista", "revista",
                                  "categoria", "origen", "indices_verificados", "indices_listas",
-                                 "area", "alcance", "autores", "uso", "uso_probabilidad"])
+                                 "area", "alcance", "autores", "aplicabilidad", "aplicabilidad_probabilidad"])
                 result = self.catalog_articles(filters, wanted, query, 0, 10 ** 9, use)
                 for row in result["rows"]:
                     journal = row["journal"] or {}
@@ -989,7 +987,8 @@ class Store:
                                      self.listed_text(row), row["area"],
                                      row["scope"], "; ".join(n for _, n, _ in
                                                               self.people.by_item.get(row["uuid"], ())),
-                                     *(row["use"] or (UNCLASSIFIED, ""))])
+                                     *((USE_LEVELS[row["use"][0]], row["use"][1]) if row["use"]
+                                       else (UNCLASSIFIED, ""))])
             else:
                 writer.writerow(["clave", "revista", "issn", "editorial", "pais", "articulos",
                                  "categoria", "origen", "indices_verificados", "indices_listas",
@@ -1138,15 +1137,13 @@ def make_handler(store, page, catalog_page, auth=None):
                 filters = Filters.parse(params)
                 offset = self.number(params, "offset", 0, 10 ** 9)
                 limit = self.number(params, "limit", 50, 500)
-                # Stars are only for signed-in users while they are being calibrated.
-                stars = auth.can_edit(user)
                 if url.path == "/api/authors":
                     self.send_json(store.authors(filters, text("q"), text("multi") == "1",
-                                                 offset, limit, stars))
+                                                 offset, limit))
                 elif url.path == "/api/author/bicyt":
                     self.send_json(store.author_bicyt(text("key")))
                 elif url.path == "/api/author":
-                    self.send_json(store.author(text("key"), filters, stars), missing="author")
+                    self.send_json(store.author(text("key"), filters), missing="author")
                 elif url.path == "/api/groups":
                     self.send_json(store.groups(filters, text("q"), text("units") != "0",
                                                 offset, limit))

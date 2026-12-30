@@ -77,12 +77,12 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
       </div>
       <div class="toolbar">
         <input type="search" id="a-q" placeholder="Buscar en título, autores, revista, ISSN o DOI" autocomplete="off">
-        <label>Uso <select id="a-use"><option value="">Todos</option><option>con uso</option><option>sin uso</option><option>sin clasificar</option></select></label>
+        <label>Aplicabilidad <select id="a-use"><option value="">Todas</option><option value="sin uso">1 a 2</option><option value="con uso">3 a 5</option><option value="sin clasificar">Sin clasificar</option></select></label>
         <span class="note" id="a-count" style="margin:0"></span>
         <a class="button" id="a-csv" href="#" download>Descargar CSV</a>
       </div>
       <p class="note">«Vacía»: el artículo no tiene ISSN, ni se encontró por su DOI. Con «ISSN…» lo cargás a mano.</p>
-      <p class="note">«Uso»: si el resumen nombra, desarrolla o prueba una aplicación concreta, según un modelo automático. Es orientativo: en la prueba, de cada 10 marcados «con uso», unos 6 lo eran. <span id="a-classified"></span> <a href="https://github.com/jpdamato/ResumenConicet/blob/main/README_CLASIFICACION.md" target="_blank" rel="noopener">Cómo se clasificó</a></p>
+      <p class="note">«Aplicabilidad», de 1 (teórico) a 5 (aplicación comercial o similar), según el resumen y un modelo automático. Por ahora distingue dos tramos: 1 a 2, sin una aplicación concreta a la vista; 3 a 5, la nombra, la desarrolla o la prueba. Es orientativo: en la prueba, de cada 10 marcados «3 a 5», unos 6 lo eran. <span id="a-classified"></span> <a href="https://github.com/jpdamato/ResumenConicet/blob/main/README_CLASIFICACION.md" target="_blank" rel="noopener">Cómo se clasificó</a></p>
       <div id="a-list" class="scroll-x"></div>
     </div>
 
@@ -133,6 +133,7 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
 <script>
 const CATS = ["Alta", "Media", "Baja", "Nula", "Sin verificar", "Vacía"];
 const JCATS = CATS.slice(0, 5);
+const USE_LEVELS = {"sin uso": "1 a 2", "con uso": "3 a 5"};     // the two classes of classify.py, in the 1 to 5 scale
 const AREAS = ["Ciencias naturales y exactas", "Ciencias sociales", "Humanidades", "Ingenierías y tecnologías",
   "Ciencias médicas y de la salud", "Ciencias agrícolas", "Multidisciplinaria", "Sin área"];
 const SCOPES = [["Internacional", "--s-int", "Revista del exterior"], ["Nacional", "--s-nac", "Revista argentina"], ["Sin dato", "--s-none", "Sin país"]];
@@ -289,13 +290,13 @@ function drawArticles() {
   const L = state.articles;
   $("a-count").textContent = `${fmt(L.total)} artículos`;
   if (!L.rows.length) { $("a-list").innerHTML = `<p class="note">Sin artículos con estos filtros.</p>`; return; }
-  let h = `<table><thead><tr><th>Año</th><th>Artículo</th><th>Revista</th><th>Categoría</th><th>Uso</th><th></th></tr></thead><tbody>`;
+  let h = `<table><thead><tr><th>Año</th><th>Artículo</th><th>Revista</th><th>Categoría</th><th>Aplicabilidad</th><th></th></tr></thead><tbody>`;
   for (const r of L.rows) {
     const authors = r.authors.join("; ") + (r.author_count > r.authors.length ? ` y ${r.author_count - r.authors.length} más` : "");
     h += `<tr><td>${r.year || "–"}</td><td>${link(r)}<div class="sub2">${esc(authors)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}</div></td>`
       + `<td>${journalCell(r)}${r.manual ? `<div class="sub2">ISSN cargado a mano el ${esc(r.manual.date)}</div>` : ""}</td>`
       + `<td><span class="${catClass(r.category)}">${esc(r.category)}</span>${r.origin === "manual" ? `<div class="sub2">${r.indexes.map(esc).join(", ") || "verificada: en ningún índice"}</div>` : r.listed.length ? `<div class="sub2">${r.listed.map(([n]) => esc(n)).join(", ")} (según listas)</div>` : ""}</td>`
-      + `<td style="white-space:nowrap">${r.use ? esc(r.use[0]) : `<span class="sub2">sin clasificar</span>`}</td>`
+      + `<td style="white-space:nowrap">${r.use ? USE_LEVELS[r.use[0]] : `<span class="sub2">sin clasificar</span>`}</td>`
       + `<td style="white-space:nowrap">${abstractButton(r.uuid)} <button class="button small" data-edit-article="${esc(r.uuid)}">ISSN…</button></td></tr>`;
     if (state.openAbstracts.has(r.uuid)) h += `<tr><td></td><td colspan="5">${abstractBox(r.uuid)}</td></tr>`;
     if (L.open === r.uuid) h += `<tr><td colspan="6">${articleEditor(r)}</td></tr>`;

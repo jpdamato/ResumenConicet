@@ -172,8 +172,6 @@ h2.big { font-size: 28px; letter-spacing: -.02em; }
 .research dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 12px; font-size: 14px; }
 .research dt { color: var(--text-secondary); }
 .research dd { margin: 0; }
-.private-tag { font: 500 12px/1.5 "Segoe UI", system-ui, sans-serif; letter-spacing: 0; color: var(--text-secondary);
-  border: 1px dashed var(--axis); border-radius: 5px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 12px; }
 .detail-grid > * { min-width: 0; }
 .detail-grid h3 { margin: 0 0 10px; }
@@ -563,7 +561,7 @@ function drawList(kind) {
   if (!L.rows.length) { $(`${kind}-list`).innerHTML = `<p class="note">Sin resultados con estos filtros.</p>`; return; }
   const withStars = isAuthor && L.rows.some(r => "stars" in r);
   let h = `<table class="list"><thead><tr><th>${isAuthor ? "Autor" : "Grupo"}</th>${isAuthor ? "" : "<th>Autores</th>"}`
-    + (withStars ? `<th title="Perfil de investigación: visible solo con usuario">Investigación</th><th title="Transferencia tecnológica e industria, según el resumen de su ficha BICyT: visible solo con usuario">Transferencia</th>` : "")
+    + (withStars ? `<th title="Perfil de investigación">Investigación</th><th title="Transferencia tecnológica e industria, según el resumen de su ficha BICyT">Transferencia</th>` : "")
     + `<th>Ítems</th><th class="left">Áreas</th><th>En el exterior</th><th>Coautoría int.</th><th>Años</th></tr></thead><tbody>`;
   for (const r of L.rows) {
     const [title, sub] = isAuthor ? [r.name, unitFirst(r.affiliation)] : splitGroup(r.name);
@@ -717,8 +715,8 @@ function drawDetail(kind, d) {
       <div><h3>Por disciplina</h3><div id="d-disc"></div></div>
       <div class="wide"><h3>Por año</h3><div id="d-year"></div></div>
       ${side}
-      ${d.research ? `<div class="wide" id="d-research"><h3>Perfil de investigación<span class="private-tag">visible solo con usuario</span></h3>${researchHtml(d.research)}</div>` : ""}
-      ${d.transfer ? `<div class="wide" id="d-transfer"><h3>Transferencia tecnológica e industria<span class="private-tag">visible solo con usuario</span></h3><div id="d-transfer-body"></div></div>` : ""}
+      ${d.research ? `<div class="wide" id="d-research"><h3>Perfil de investigación</h3>${researchHtml(d.research)}</div>` : ""}
+      ${d.transfer ? `<div class="wide" id="d-transfer"><h3>Transferencia tecnológica e industria</h3><div id="d-transfer-body"></div></div>` : ""}
       ${isAuthor ? `<div class="wide"><h3>Comparación con BICyT (producción declarada en SIGEVA)</h3><div id="d-bicyt"><p class="note">Cargando…</p></div></div>` : ""}
       <div class="wide"><h3>Publicaciones${d.publications.length < d.items ? ` (las ${d.publications.length} más recientes)` : ""}</h3>
         <table class="pubs"><thead><tr><th>Año</th><th>Título y revista o evento</th><th>Tipo</th><th>Área y disciplina</th><th>Alcance</th></tr></thead>

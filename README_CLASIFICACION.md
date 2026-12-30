@@ -22,6 +22,10 @@ Los ejemplos se etiquetaron en cuatro categorías, que después se agruparon en 
 | Potencial práctico | Sugiere un uso concreto, pero no lo desarrolla ni lo prueba | con uso |
 | Aplicable | Desarrolla o prueba algo para usar: dispositivo, tratamiento, proceso, herramienta, política | con uso |
 
+El sitio las muestra como **aplicabilidad**, en una escala de 1 (teórico) a 5 (aplicación comercial o
+similar): «sin uso» es el tramo **1 a 2** y «con uso», el **3 a 5**. El modelo todavía no distingue los
+niveles dentro de cada tramo.
+
 Una quinta opción, «no se puede decidir», es para los resúmenes que no alcanzan; esos artículos no se
 usaron para entrenar.
 

@@ -108,7 +108,7 @@ fallidos, un usuario (o una dirección) espera 15 minutos.
 
 ## Perfil de investigación (estrellas)
 
-Visible solo con usuario ingresado, mientras se calibra. Cada autor con afiliación CONICET recibe
+Visible para todos. Cada autor con afiliación CONICET recibe
 de 1 a 5 estrellas (`profiles.py`, donde están todos los parámetros):
 
 1. Cuenta sus artículos en revistas extranjeras de los últimos 10 años, ponderados por la categoría
@@ -124,7 +124,7 @@ quien deposita poco sale más bajo, y dos homónimos se suman.
 ## Perfil de transferencia (estrellas)
 
 "Transferencia tecnológica e industria": los aportes fuera de la investigación, a empresas, el Estado
-u otros medios. También es visible solo con usuario ingresado. Sale del **resumen** que el investigador
+u otros medios. Sale del **resumen** que el investigador
 escribió en su ficha de BICyT, así que solo se califican los autores con la ficha cargada: en tandas
 con `bicyt_masivo.py` o a mano («Comparación con BICyT», en la ficha del autor, que tiene prioridad);
 los demás figuran con «—». `transfer.py` busca en ese texto:
