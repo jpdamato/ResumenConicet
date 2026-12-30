@@ -53,6 +53,7 @@ pip install -r requirements.txt
 | `server.py` | Servidor web y API |
 | `dashboard.py` | Clasificación de ítems y página del dashboard (`python dashboard.py` genera un HTML estático) |
 | `people.py` | Autores y afiliaciones |
+| `universities.py` | Universidad de cada autor, según la afiliación de sus publicaciones |
 | `journals.py` | Revistas, índices, verificación manual y categorías (`catalogo.db`) |
 | `index_lists.py` | Listas públicas de índices y páginas web de revistas |
 | `catalog_page.py` | Página `/revistas` |

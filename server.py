@@ -107,6 +107,7 @@ from texts import Texts, item_texts, term_query
 from people import PeopleIndex, is_unit, item_people, search_tokens
 from profiles import ResearchProfiles
 import transfer
+from universities import Universities
 
 JOURNAL_CATEGORIES = (*CATEGORIES, UNVERIFIED)
 EMPTY = "Vacía"                                  # article with no journal identified
@@ -364,6 +365,11 @@ class Store:
             return [key for _, key in ranking]
         return self.cached(("authors", filters, query, multi), compute)
 
+    def universities(self, key):
+        """Where the author works, over all their items whatever the filters (universities.py)."""
+        index = self.cached(("universities",), lambda: Universities(self.people))
+        return index.of(key, lambda uuid: self.items[uuid][0])
+
     def author_row(self, key, counted, stars=False):
         uuids = self.people.author_items[key] & counted
         # The research unit used most, rather than a bare "CONICET" or regional office.
@@ -371,6 +377,7 @@ class Store:
                  for g, _ in self.people.affiliations(key, uuids).most_common()]
         main = next((n for n in names if is_unit(n)), names[0] if names else None)
         row = {"key": key, "name": self.people.display_name(key), "affiliation": main,
+               "university": next((u["name"] for u in self.universities(key)), None),
                **self.summary(uuids)}
         if stars:
             row["stars"] = self.research().stars(key)
@@ -409,6 +416,7 @@ class Store:
                 "key": key, "name": self.people.display_name(key),
                 "spellings": self.people.names(key, every), "all_items": len(every),
                 **self.summary(uuids), **self.detail_charts(uuids),
+                "universities": self.universities(key),
                 "affiliations": [[g, self.people.group_name(g), n] for g, n in
                                  self.people.affiliations(key, uuids).most_common()],
                 "coauthors": [[k, self.people.display_name(k), n] for k, n in coauthors],
@@ -992,12 +1000,12 @@ class Store:
         with self.lock:
             _, counted = self.scopes_for_people(filters)
             if kind == "authors":
-                writer.writerow(["autor", "clave", "afiliacion_principal", "items", *AREAS,
+                writer.writerow(["autor", "clave", "universidad", "afiliacion_principal", "items", *AREAS,
                                  "areas_distintas", "internacional", "nacional",
                                  "coautoria_internacional", "primer_anio", "ultimo_anio"])
                 for key in self.author_ranking(filters, query, multi):
                     row = self.author_row(key, counted)
-                    writer.writerow([row["name"], key, row["affiliation"], *self.csv_counts(row)])
+                    writer.writerow([row["name"], key, row["university"], row["affiliation"], *self.csv_counts(row)])
             else:
                 writer.writerow(["grupo", "autores", "items", *AREAS, "areas_distintas",
                                  "internacional", "nacional", "coautoria_internacional",

@@ -157,6 +157,10 @@ table.list tr.pick:hover td, table.list tr.pick:focus td { background: var(--acc
 table.list tr.pick:focus { outline: none; }
 .name { color: var(--text-primary); font-weight: 600; }
 .sub2 { max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.university { color: var(--accent); font-size: 14px; font-weight: 500; }
+p.university { font-size: 17px; margin: 0 0 6px; }
+.uni-main { margin: 0 0 6px; }
+.uni-main .note, .affs .note { margin: 0; }
 .close { float: right; }
 h2.big { font-size: 28px; letter-spacing: -.02em; }
 .detail-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 18px 0; }
@@ -564,7 +568,7 @@ function drawList(kind) {
   for (const r of L.rows) {
     const [title, sub] = isAuthor ? [r.name, unitFirst(r.affiliation)] : splitGroup(r.name);
     h += `<tr class="pick" tabindex="0" data-kind="${isAuthor ? "author" : "group"}" data-id="${esc(r.key)}">`
-      + `<td class="who"><div class="name">${esc(title)}</div><div class="sub2" title="${esc(sub)}">${esc(sub)}</div></td>`
+      + `<td class="who"><div class="name">${esc(title)}</div>${r.university ? `<div class="university">${esc(r.university)}</div>` : ""}<div class="sub2" title="${esc(sub)}">${esc(sub)}</div></td>`
       + (isAuthor ? "" : `<td>${fmt(r.authors)}</td>`)
       + (withStars ? `<td>${starsHtml(r.stars)}</td><td>${starsHtml(r.transfer, NO_TRANSFER)}</td>` : "")
       + `<td>${fmt(r.items)}</td><td class="areas">${areaTags(r.areas)}</td>`
@@ -651,6 +655,17 @@ function drawTransfer(t) {
   $("d-transfer-stars").innerHTML = starsHtml(t.profile && t.profile.stars, NO_TRANSFER);
 }
 
+function universitiesHtml(list) {
+  if (!list.length) return `<p class="note">Sus publicaciones no nombran ninguna universidad en la afiliación.</p>`;
+  const years = u => u.first ? ` · ${u.first === u.last ? u.first : `${u.first}–${u.last}`}` : "";
+  const row = u => `<b>${esc(u.name)}</b> <span class="note">${fmt(u.items)} ${u.items === 1 ? "ítem" : "ítems"}${years(u)}</span>`;
+  const others = list.slice(1);
+  return `<p class="uni-main">${row(list[0])}</p>`
+    + (others.length ? `<details class="method"><summary>Otras universidades en sus publicaciones (${others.length})</summary>
+        <ul class="affs">${others.map(u => `<li>${row(u)}</li>`).join("")}</ul></details>` : "")
+    + `<p class="note">La más frecuente en sus últimos cinco años con publicaciones, según la afiliación que figura en ellas, sin importar los filtros de arriba.</p>`;
+}
+
 function drawDetail(kind, d) {
   const isAuthor = kind === "author";
   let title, intro = [];
@@ -678,7 +693,8 @@ function drawDetail(kind, d) {
 
   let side;
   if (isAuthor) {
-    side = `<div><h3>Afiliaciones</h3><ul class="affs">${d.affiliations.map(([g, name, n]) =>
+    side = `<div class="wide"><h3>Universidad donde se desempeña</h3>${universitiesHtml(d.universities)}</div>
+      <div><h3>Afiliaciones</h3><ul class="affs">${d.affiliations.map(([g, name, n]) =>
         `<li>${linkButton("group", g, name, n)}</li>`).join("") || `<li class="note">Sin afiliación</li>`}</ul></div>
       <div><h3>Coautores frecuentes</h3><div class="links">${d.coauthors.map(([k, name, n]) =>
         linkButton("author", k, name, n)).join("") || `<span class="note">Sin coautores</span>`}</div></div>`;
@@ -693,6 +709,7 @@ function drawDetail(kind, d) {
 
   $("detail-body").innerHTML = `
     <h2 class="big">${esc(title)}</h2>
+    ${isAuthor && d.universities.length ? `<p class="university">${esc(d.universities[0].name)}</p>` : ""}
     <p class="note">${intro.join(" ")}</p>
     <div class="detail-tiles">${tilesHtml}</div>
     <div class="detail-grid">
