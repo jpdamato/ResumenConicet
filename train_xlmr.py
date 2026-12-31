@@ -8,6 +8,7 @@ It runs in its own environment, with CUDA (see README_CLASIFICACION.md):
 
     uso          does it name, develop or test a concrete use? potencial and aplicable against the rest
     categorias   the four categories
+    aplicabilidad  1 to 5, from theoretical to tried in real conditions or in use (its own table)
 
 --etiquetas claude (default) learns from Claude's labels; persona, from the hand labels. Every article
 is predicted by a model that did not see it, and the figures are compared with two that cost nothing:
@@ -33,12 +34,18 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOUR = ("teorico", "basico", "potencial", "aplicable")
 TASKS = {"categorias": {c: c for c in FOUR},
+         "aplicabilidad": {str(n): str(n) for n in range(1, 6)},
          "uso": {"teorico": "sin uso", "basico": "sin uso", "potencial": "con uso", "aplicable": "con uso"}}
 
 
 def read(path, task):
     """[(uuid, origin, text, Claude's label, the person's)]; None where there is no usable label."""
     db = sqlite3.connect("file:" + path.replace("\\", "/") + "?mode=ro", uri=True)
+    if task == "aplicabilidad":
+        rows = db.execute("SELECT uuid, origen, titulo, resumen, palabras, nivel FROM aplicabilidad ORDER BY uuid").fetchall()
+        db.close()
+        return [(u, o, "\n".join(x for x in (title, words, abstract) if x), str(level), None)
+                for u, o, title, abstract, words, level in rows]
     rows = db.execute("SELECT m.uuid, origen, titulo, resumen, palabras, c.categoria, e.categoria FROM muestra m "
                       "LEFT JOIN asistente c ON c.uuid = m.uuid "
                       "LEFT JOIN etiquetas e ON e.uuid = m.uuid AND e.vuelta = 1 ORDER BY orden").fetchall()
@@ -125,6 +132,7 @@ def main():
     parser = argparse.ArgumentParser(description="Entrena y evalúa XLM-RoBERTa.")
     add_arguments(parser)
     parser.add_argument("--partes", type=int, default=5)
+    parser.add_argument("--solo-palabras", action="store_true", help="sin XLM-RoBERTa: tarda segundos")
     parser.add_argument("--salida", help="CSV con la predicción de cada artículo")
     args = parser.parse_args()
 
@@ -143,6 +151,9 @@ def main():
         words[test] = make_pipeline(TfidfVectorizer(sublinear_tf=True, min_df=2, ngram_range=(1, 2), strip_accents="unicode"),
                                     LogisticRegression(C=10, class_weight="balanced", max_iter=2000)
                                     ).fit(train_texts, y[train]).predict(test_texts)
+        if args.solo_palabras:
+            probs[test, words[test]] = 1
+            continue
         model = fit(args, tokenizer, train_texts, y[train], len(names), args.semilla * 100 + fold)
         probs[test] = predict(model, tokenizer, test_texts)
         print(f"  parte {fold}: acierto {accuracy_score(y[test], probs[test].argmax(1)):.2f} ({time.time() - start:.0f} s)", flush=True)
@@ -154,6 +165,12 @@ def main():
     for name, g in (("siempre la más común", common), ("palabras (logística)", words), ("XLM-RoBERTa", guess)):
         a, f = interval(y, g, accuracy_score), interval(y, g, macro)
         print(f"{name:22}{accuracy_score(y, g):.2f} [{a[0]:.2f}-{a[1]:.2f}]   {macro(y, g):.2f} [{f[0]:.2f}-{f[1]:.2f}]")
+    if args.tarea == "aplicabilidad":
+        for name, g in (("siempre la más común", common), ("palabras (logística)", words), ("XLM-RoBERTa", guess)):
+            off = np.abs(g - y)
+            print(f"{name:22}a un nivel o menos {(off <= 1).mean():.2f}, distancia media {off.mean():.2f}, "
+                  f"kappa cuadrático {cohen_kappa_score(y, g, weights='quadratic'):.2f}, "
+                  f"tramo 1-2 / 3-5 {((g >= 2) == (y >= 2)).mean():.2f}")
     chance = np.array([r[1] == "azar" for r in used])
     print(f"Solo los {chance.sum()} elegidos al azar: XLM-RoBERTa {accuracy_score(y[chance], guess[chance]):.2f}, "
           f"palabras {accuracy_score(y[chance], words[chance]):.2f}, la más común {accuracy_score(y[chance], common[chance]):.2f}")

@@ -77,12 +77,12 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
       </div>
       <div class="toolbar">
         <input type="search" id="a-q" placeholder="Buscar en título, autores, revista, ISSN o DOI" autocomplete="off">
-        <label>Aplicabilidad <select id="a-use"><option value="">Todas</option><option value="sin uso">1 a 2</option><option value="con uso">3 a 5</option><option value="sin clasificar">Sin clasificar</option></select></label>
+        <label>Aplicabilidad <select id="a-level"><option value="">Todas</option><option value="1">1 · Teórico</option><option value="2">2 · Básico</option><option value="3">3 · Potencial</option><option value="4">4 · Probado en laboratorio</option><option value="5">5 · En condiciones reales</option><option value="1-2">1 a 2</option><option value="3-5">3 a 5</option><option value="sin clasificar">Sin clasificar</option></select></label>
         <span class="note" id="a-count" style="margin:0"></span>
         <a class="button" id="a-csv" href="#" download>Descargar CSV</a>
       </div>
       <p class="note">«Vacía»: el artículo no tiene ISSN, ni se encontró por su DOI. Con «ISSN…» lo cargás a mano.</p>
-      <p class="note">«Aplicabilidad», de 1 (teórico) a 5 (aplicación comercial o similar), según el resumen y un modelo automático. Por ahora distingue dos tramos: 1 a 2, sin una aplicación concreta a la vista; 3 a 5, la nombra, la desarrolla o la prueba. Es orientativo: en la prueba, de cada 10 marcados «3 a 5», unos 6 lo eran. <span id="a-classified"></span> <a href="https://github.com/jpdamato/ResumenConicet/blob/main/README_CLASIFICACION.md" target="_blank" rel="noopener">Cómo se clasificó</a></p>
+      <p class="note">«Aplicabilidad», de 1 (teórico) a 5 (aplicación comercial o similar), según el resumen y un modelo automático. 1, teórico; 2, básico: mide o describe; 3, potencial: sugiere una aplicación; 4, probado en laboratorio, simulación o prototipo; 5, probado en condiciones reales o en uso. Es orientativo: en la prueba acertó el nivel en unos 3 de cada 4 artículos, pero el 3 casi no lo reconoce y, de cada 10 marcados con 5, solo entre 3 y 5 lo son. <span id="a-classified"></span> <a href="https://github.com/jpdamato/ResumenConicet/blob/main/README_CLASIFICACION.md" target="_blank" rel="noopener">Cómo se clasificó</a></p>
       <div id="a-list" class="scroll-x"></div>
     </div>
 
@@ -133,7 +133,7 @@ svg .row:hover .row-label, svg .row.selected .row-label { text-decoration: under
 <script>
 const CATS = ["Alta", "Media", "Baja", "Nula", "Sin verificar", "Vacía"];
 const JCATS = CATS.slice(0, 5);
-const USE_LEVELS = {"sin uso": "1 a 2", "con uso": "3 a 5"};     // the two classes of classify.py, in the 1 to 5 scale
+const LEVELS = {1: "Teórico", 2: "Básico", 3: "Potencial", 4: "Probado en laboratorio", 5: "En condiciones reales"};     // applicability
 const AREAS = ["Ciencias naturales y exactas", "Ciencias sociales", "Humanidades", "Ingenierías y tecnologías",
   "Ciencias médicas y de la salud", "Ciencias agrícolas", "Multidisciplinaria", "Sin área"];
 const SCOPES = [["Internacional", "--s-int", "Revista del exterior"], ["Nacional", "--s-nac", "Revista argentina"], ["Sin dato", "--s-none", "Sin país"]];
@@ -145,7 +145,7 @@ const listedTags = r => r.listed.map(([n, d]) => `<span class="tag listed" title
 const catClass = c => c === "Vacía" ? "cat empty" : c === "Sin verificar" ? "cat unverified" : "cat";
 
 const state = {from: null, to: null, area: "", tab: "articles",
-  articles: {cat: "", q: "", use: "", rows: [], total: 0, open: null},
+  articles: {cat: "", q: "", level: "", rows: [], total: 0, open: null},
   journals: {cat: "", q: "", rows: [], total: 0, open: null},
   indexes: [],
   terms: {group: "", state: "pendiente", term: "", q: "", rows: [], total: 0, list: []},
@@ -248,14 +248,14 @@ for (const kind of ["articles", "journals"]) {
   $(`${kind[0]}-q`).oninput = e => { clearTimeout(timer);
     timer = setTimeout(() => { state[kind].q = e.target.value.trim(); loadList(kind); }, 300); };
 }
-$("a-use").onchange = e => { state.articles.use = e.target.value; loadList("articles"); };
+$("a-level").onchange = e => { state.articles.level = e.target.value; loadList("articles"); };
 
 // ------------------------------------------------------------ lists
 async function loadList(kind, append = false) {
   const L = state[kind], p = filterQuery();
   if (L.cat) p.set("category", L.cat);
   if (L.q) p.set("q", L.q);
-  if (L.use) p.set("use", L.use);
+  if (L.level) p.set("level", L.level);
   $(`${kind[0]}-csv`).href = `api/catalog/${kind}.csv?${p}`;
   p.set("offset", append ? L.rows.length : 0);
   p.set("limit", 50);
@@ -296,7 +296,7 @@ function drawArticles() {
     h += `<tr><td>${r.year || "–"}</td><td>${link(r)}<div class="sub2">${esc(authors)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}</div></td>`
       + `<td>${journalCell(r)}${r.manual ? `<div class="sub2">ISSN cargado a mano el ${esc(r.manual.date)}</div>` : ""}</td>`
       + `<td><span class="${catClass(r.category)}">${esc(r.category)}</span>${r.origin === "manual" ? `<div class="sub2">${r.indexes.map(esc).join(", ") || "verificada: en ningún índice"}</div>` : r.listed.length ? `<div class="sub2">${r.listed.map(([n]) => esc(n)).join(", ")} (según listas)</div>` : ""}</td>`
-      + `<td style="white-space:nowrap">${r.use ? USE_LEVELS[r.use[0]] : `<span class="sub2">sin clasificar</span>`}</td>`
+      + `<td style="white-space:nowrap">${r.level ? `${r.level[0]}<div class="sub2">${LEVELS[r.level[0]]}</div>` : `<span class="sub2">sin clasificar</span>`}</td>`
       + `<td style="white-space:nowrap">${abstractButton(r.uuid)} <button class="button small" data-edit-article="${esc(r.uuid)}">ISSN…</button></td></tr>`;
     if (state.openAbstracts.has(r.uuid)) h += `<tr><td></td><td colspan="5">${abstractBox(r.uuid)}</td></tr>`;
     if (L.open === r.uuid) h += `<tr><td colspan="6">${articleEditor(r)}</td></tr>`;
@@ -445,7 +445,7 @@ async function refreshAfterChange(kind) {
   const p = filterQuery();
   if (L.cat) p.set("category", L.cat);
   if (L.q) p.set("q", L.q);
-  if (L.use) p.set("use", L.use);
+  if (L.level) p.set("level", L.level);
   p.set("offset", 0); p.set("limit", Math.min(shown, 500));
   const data = await api(`api/catalog/${kind}`, p);
   L.rows = data.rows; L.total = data.total; L.open = kind === "articles" ? null : keep;

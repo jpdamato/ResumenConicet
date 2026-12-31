@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS bicyt_personas (     -- everybody in BICyT (see bicyt
 CREATE INDEX IF NOT EXISTS bicyt_personas_autor ON bicyt_personas(autor);
 CREATE TABLE IF NOT EXISTS articulos_clasificacion (  -- what a model says of an abstract (classify.py)
     uuid TEXT NOT NULL,
-    tarea TEXT NOT NULL,              -- 'uso': con uso, sin uso; 'categorias': teorico ... aplicable
+    tarea TEXT NOT NULL,              -- 'aplicabilidad': 1 to 5; 'uso': con uso, sin uso
     clase TEXT NOT NULL,
     probabilidad REAL NOT NULL,       -- the model's, of that class: nearly always > 0.98, even when wrong
     modelo TEXT NOT NULL,

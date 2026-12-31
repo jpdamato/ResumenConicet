@@ -159,9 +159,9 @@ retomar. El cruce es por nombre: si hay homónimos o el repositorio solo tiene i
 nadie y la persona queda en `revisar`; esas fichas se cargan a mano. Guarda solo nombre, dirección de
 la ficha y resumen.
 
-## Clasificación por resumen: ¿tiene un uso concreto?
+## Clasificación por resumen: aplicabilidad de 1 a 5
 
-Cada artículo con un resumen suficiente queda como `con uso` o `sin uso` (`catalogo.db`, tabla
+Cada artículo con un resumen suficiente tiene un nivel, de 1 (teórico) a 5 (en uso) (`catalogo.db`, tabla
 `articulos_clasificacion`), según un modelo ajustado con ejemplos que etiquetó Claude. Los criterios,
 los datos, el modelo, cuánto acierta y cómo rehacerla: [README_CLASIFICACION.md](README_CLASIFICACION.md).
 

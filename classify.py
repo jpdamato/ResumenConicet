@@ -4,16 +4,16 @@ Classifies every article by its abstract with the model of train_xlmr.py, into c
 
 In the environment with CUDA (see README_CLASIFICACION.md):
 
-    python classify.py entrenar --tarea uso     # the final model, with every label
-    python classify.py procesar --tarea uso     # the whole base; stop it and run it again: it goes on
+    python classify.py entrenar --tarea aplicabilidad     # the final model, with every label
+    python classify.py procesar --tarea aplicabilidad     # the whole base; stop it and run it again: it goes on
 
 In any environment (these need neither torch nor a graphics card):
 
     python classify.py estado
-    python classify.py exportar uso.json.gz --tarea uso
-    python classify.py importar uso.json.gz     # on the server: adds it, touching nothing else
+    python classify.py exportar aplicabilidad.json.gz --tarea aplicabilidad
+    python classify.py importar aplicabilidad.json.gz     # on the server: adds it, touching nothing else
 
-Articles with a short abstract or none are left out: no row, which is not the same as "sin uso".
+Articles with a short abstract or none are left out: no row, which is not the same as level 1.
 How well the model does is measured by train_xlmr.py, on articles it did not see.
 """
 import argparse
@@ -85,7 +85,7 @@ def status(catalog):
     with catalog.transaction() as db:
         for row in db.execute("SELECT tarea, modelo, clase, COUNT(*), AVG(probabilidad) FROM articulos_clasificacion "
                               "GROUP BY 1, 2, 3 ORDER BY 1, 2, 4 DESC"):
-            print("{:<11}{:<20}{:<11}{:>9,}  probabilidad media {:.2f}".format(*row))
+            print("{:<14}{:<22}{:<11}{:>9,}  probabilidad media {:.2f}".format(*row))
 
 
 def main():
@@ -94,7 +94,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     p_train = commands.add_parser("entrenar", help="train the final model")
     p_run = commands.add_parser("procesar", help="classify the articles not classified yet")
-    p_run.add_argument("--tarea", default="uso")
+    p_run.add_argument("--tarea", default="aplicabilidad")
     p_run.add_argument("--textos", default="textos.db")
     p_run.add_argument("--limite", type=int, help="only that many")
     p_run.add_argument("--tanda", type=int, default=32, help="articles at a time on the graphics card")
@@ -104,7 +104,7 @@ def main():
     commands.add_parser("estado", help="how many of each class")
     p = commands.add_parser("exportar", help="write the classification to a .json.gz")
     p.add_argument("archivo")
-    p.add_argument("--tarea", default="uso")
+    p.add_argument("--tarea", default="aplicabilidad")
     p = commands.add_parser("importar", help="add the classification of a .json.gz to this catalogue")
     p.add_argument("archivo")
     if "entrenar" in sys.argv:

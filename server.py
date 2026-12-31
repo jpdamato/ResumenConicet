@@ -38,7 +38,7 @@ their areas (within the years and types chosen).
     /revistas            articles by the category of their journal, journals to check, indexes
     /api/catalog/summary            articles per journal category
     /api/catalog/articles           category (Alta, Media, Baja, Nula, Sin verificar, Vacía), q,
-                                    use (con uso, sin uso, sin clasificar: see README_CLASIFICACION.md)
+                                    level (1 to 5, 1-2, 3-5, sin clasificar: see README_CLASIFICACION.md)
     /api/catalog/journals           category, q (title or ISSN)
     /api/catalog/journal            key
     /api/catalog/indexes
@@ -117,8 +117,8 @@ WRITE_JOURNALS_SECONDS = 300   # catalogo.db's journal list is rewritten at most
 
 MAX_UPLOAD = 96 * 1024 * 1024   # a list file in base64 (Scopus' Excel is ~30 MB)
 UNCLASSIFIED = "sin clasificar"
-USE_LEVELS = {"con uso": "3 a 5", "sin uso": "1 a 2"}     # in the 1 to 5 scale of applicability
-USES = (*USE_LEVELS, UNCLASSIFIED)
+LEVEL_FILTERS = {**{n: (n,) for n in "12345"}, "1-2": ("1", "2"), "3-5": ("3", "4", "5"),     # applicability
+                 UNCLASSIFIED: (UNCLASSIFIED,)}
 MIN_REFRESH_SECONDS = 15   # requests closer together than this reuse the last read
 SCOPES = ("Internacional", "Nacional", "Sin dato")
 AREAS = (*MAJOR_AREAS.values(), "Multidisciplinaria", "Sin área")
@@ -732,19 +732,19 @@ class Store:
             self._article_text = ((self.version, self.catalog.sources_version), compute())
         return self._article_text[1]
 
-    def uses(self):
-        """uuid -> (con uso / sin uso, the model's probability), for the classified articles."""
-        return self.cached(("uses", self.catalog.version), lambda: {
+    def levels(self):
+        """uuid -> (applicability, "1" to "5", and the model's probability), for the classified articles."""
+        return self.cached(("levels", self.catalog.version), lambda: {
             uuid: (sys.intern(label), probability)
-            for uuid, label, probability, _ in self.catalog.classified("uso")})
+            for uuid, label, probability, _ in self.catalog.classified("aplicabilidad")})
 
-    def catalog_articles(self, filters, wanted, query, offset, limit, use=None):
+    def catalog_articles(self, filters, wanted, query, offset, limit, level=None):
         with self.lock:
             _, by_article = self.categories()
-            uses = self.uses()
+            levels = self.levels()
             uuids = [u for u in self.articles(filters) if not wanted or by_article[u] == wanted]
-            if use:
-                uuids = [u for u in uuids if uses.get(u, (UNCLASSIFIED,))[0] == use]
+            if level:
+                uuids = [u for u in uuids if levels.get(u, (UNCLASSIFIED,))[0] in LEVEL_FILTERS[level]]
             # A word of the query must start a word of the article: " damato" in " ... damato ...".
             words = [" " + w for w in title_key_words(query.replace("-", ""))]
             if words:
@@ -752,7 +752,7 @@ class Store:
                 uuids = [u for u in uuids if all(w in text[u] for w in words)]
             uuids.sort(key=lambda u: (-(self.items[u][0] or 0), self.article_meta[u][0] or ""))
             return {"total": len(uuids), "offset": offset,
-                    "classified": sum(u in self.article_meta for u in uses), "all_articles": len(self.article_meta),
+                    "classified": sum(u in self.article_meta for u in levels), "all_articles": len(self.article_meta),
                     "rows": [self.article_row(u) for u in uuids[offset:offset + limit]]}
 
     def article_row(self, uuid):
@@ -769,7 +769,7 @@ class Store:
             "issn_metadata": list(self.journal_raw[uuid][1]),
             "journal": {"key": key, "title": info["title"], "issns": info["issns"]} if info else None,
             "journal_as_written": self.journal_raw[uuid][0] or None,
-            "category": by_article[uuid], "use": self.uses().get(uuid),
+            "category": by_article[uuid], "level": self.levels().get(uuid),
             **self.index_labels(key),
             "authors": authors[:3], "author_count": len(authors),
             "area": area, "scope": scope, "manual": manual,
@@ -959,7 +959,7 @@ class Store:
                 raise BadRequest(f"unknown action {action}")
             return {"ok": True}       # cached results are keyed by the catalog's versions
 
-    def catalog_csv(self, kind, filters, wanted, query, use=None):
+    def catalog_csv(self, kind, filters, wanted, query, level=None):
         out = io.StringIO()
         writer = csv.writer(out)
         with self.lock:
@@ -978,7 +978,7 @@ class Store:
                 writer.writerow(["uuid", "anio", "titulo", "url", "doi", "issn_revista", "revista",
                                  "categoria", "origen", "indices_verificados", "indices_listas",
                                  "area", "alcance", "autores", "aplicabilidad", "aplicabilidad_probabilidad"])
-                result = self.catalog_articles(filters, wanted, query, 0, 10 ** 9, use)
+                result = self.catalog_articles(filters, wanted, query, 0, 10 ** 9, level)
                 for row in result["rows"]:
                     journal = row["journal"] or {}
                     writer.writerow([row["uuid"], row["year"], row["title"], row["url"], row["doi"],
@@ -987,8 +987,7 @@ class Store:
                                      self.listed_text(row), row["area"],
                                      row["scope"], "; ".join(n for _, n, _ in
                                                               self.people.by_item.get(row["uuid"], ())),
-                                     *((USE_LEVELS[row["use"][0]], row["use"][1]) if row["use"]
-                                       else (UNCLASSIFIED, ""))])
+                                     *(row["level"] or (UNCLASSIFIED, ""))])
             else:
                 writer.writerow(["clave", "revista", "issn", "editorial", "pais", "articulos",
                                  "categoria", "origen", "indices_verificados", "indices_listas",
@@ -1159,7 +1158,7 @@ def make_handler(store, page, catalog_page, auth=None):
                     self.send_json(store.catalog_summary(filters))
                 elif url.path == "/api/catalog/articles":
                     self.send_json(store.catalog_articles(filters, self.category(params, True),
-                                                          text("q"), offset, limit, self.use(params)))
+                                                          text("q"), offset, limit, self.level(params)))
                 elif url.path == "/api/catalog/journals":
                     self.send_json(store.catalog_journals(filters, self.category(params, False),
                                                           text("q"), offset, limit))
@@ -1190,7 +1189,7 @@ def make_handler(store, page, catalog_page, auth=None):
                     kind = url.path.split("/")[-1][:-4]
                     body = store.catalog_csv(kind, filters,
                                              self.category(params, kind == "articles"), text("q"),
-                                             self.use(params))
+                                             self.level(params))
                     self.send(body, "text/csv; charset=utf-8",
                               filename=f"conicet_{'articulos' if kind == 'articles' else 'revistas'}.csv")
                 else:
@@ -1239,10 +1238,10 @@ def make_handler(store, page, catalog_page, auth=None):
             return value or None
 
         @staticmethod
-        def use(params):
-            value = params.get("use", [""])[0]
-            if value and value not in USES:
-                raise BadRequest(f"use must be one of: {', '.join(USES)}")
+        def level(params):
+            value = params.get("level", [""])[0]
+            if value and value not in LEVEL_FILTERS:
+                raise BadRequest(f"level must be one of: {', '.join(LEVEL_FILTERS)}")
             return value or None
 
         @staticmethod
